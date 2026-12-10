@@ -1,0 +1,201 @@
+# Maakt insights/insights.html: een kopie van HA Dispenser Insights (de Driverdatabase-tool) met een
+# kleine brug naar BOSS Service. Het origineel wordt enkel gelezen en blijft ongewijzigd.
+# Gebruik (na een nieuwe versie van de tool): powershell -ExecutionPolicy Bypass -File build-insights.ps1
+# Neemt automatisch de hoogste versie "HA Dispenser Insights N.N.html" uit de map van de tool.
+param([string]$ToolMap = (Join-Path (Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)) 'Driverdatabase integration'))
+$root = Split-Path -Parent $MyInvocation.MyCommand.Path
+$utf8 = New-Object System.Text.UTF8Encoding($false)
+
+$bron = Get-ChildItem -LiteralPath $ToolMap -Filter 'HA Dispenser Insights *.html' |
+  Where-Object { $_.Name -match 'Insights (\d+)\.(\d+)\.html$' } |
+  Sort-Object { [int]([regex]::Match($_.Name, '(\d+)\.(\d+)\.html$').Groups[1].Value) }, { [int]([regex]::Match($_.Name, '(\d+)\.(\d+)\.html$').Groups[2].Value) } |
+  Select-Object -Last 1
+if (-not $bron) { throw "Geen 'HA Dispenser Insights N.N.html' gevonden in $ToolMap" }
+$html = [IO.File]::ReadAllText($bron.FullName, $utf8)
+
+# The bridge runs inside the tool's own module (so it can use openShare, healthRows, ...); it is put right
+# before the module closes. Messages: tool -> BOSS {bossInsights:1, type: 'klaar'|'share'|'gezondheid'|'geopend'},
+# BOSS -> tool {bossService:1, type: 'open'|'home'|'winkels'}.
+$brug = @'
+
+/* ---------- BOSS Service: brug (toegevoegd door build-insights.ps1, niet in de originele tool) ---------- */
+(() => {
+  const ouder = window.parent !== window ? window.parent : null;
+  if (!ouder) return;
+  const stuur = msg => { try { ouder.postMessage({ bossInsights: 1, ...msg }, '*'); } catch {} };
+  let laatst = '', teOpenen = null;
+  // Inside BOSS Service the tool drops its own dark header band and uses the app's background,
+  // so it reads as part of BOSS Service. "boss-winkel" (one shop) also hides the all-shops buttons.
+  const stijl = document.createElement('style');
+  stijl.textContent = `
+    :root:not([data-theme="dark"]) { --bg: #F6F8F4; }
+    .brandbar { background: transparent !important; color: var(--ink) !important; }
+    .brandbar-in { padding-block: 10px 6px !important; align-items: center !important; }
+    .brand-logo { display: none !important; }
+    .brandbar h1 { color: var(--head) !important; font-size: 1.35rem !important; }
+    .brandbar .label { color: var(--muted) !important; }
+    .brandbar .meta, .brandbar .meta * { color: var(--ink-2) !important; }
+    .brandbar .btn:not(.primary) { background: var(--surface) !important; border-color: var(--line) !important; color: var(--ink) !important; }
+    .brandbar .loc input { background: var(--surface) !important; color: var(--ink) !important; border-color: var(--line) !important; }
+    :root.boss-winkel #alerts-btn, :root.boss-winkel #share-btn, :root.boss-winkel #al-back { display: none !important; }
+    .page, .brandbar-in { max-width: none !important; padding-inline: 14px !important; }
+    :root.boss-winkel .page { padding-block: 8px 16px !important; }`;
+  document.head.appendChild(stijl);
+  // Health per shop, as on "Machine overview · all shops", after every finished scan or change of settings
+  function publiceer() {
+    if (!alerts.res.size || alerts.run) return;
+    let rows, L;
+    try { rows = healthRows().rows; L = wearLimit(); } catch (e) { return; }
+    const data = rows.map(x => ({
+      map: x.name, winkel: x.shop || '', serial: x.r.serial || '', beschrijving: x.r.description || '', backup: x.r.ts,
+      // piston (& tube) replacements logged by the dispenser: [time, channel, note, by whom, 141 piston | 142 piston & tube]
+      vervangingen: (x.r.replaced || []).map(e => [e[0], e[1], e[2] || '', e[3] || '', e[4]]),
+      // machine errors of the last 60 days of data (see bossErrs in shopSummary); BOSS picks the codes to watch
+      fouten: x.s && x.s.bossErrs ? x.s.bossErrs : [],
+      punten: x.flags.map(([lvl, tekst]) => ({ lvl, tekst })),
+      cijfers: {
+        check: x.p ? x.p.check.length : null, pump: x.pump ?? null, rate: x.rate ?? null, errs: x.p ? x.p.errs : null, tints: x.p ? x.p.tints : null,
+        brush: x.p && x.p.brush ? x.p.brush.tintsSince : null, laag: x.low ?? null, binnen7: x.soon ?? null,
+        oudste: x.p && x.p.oldest ? { n: x.p.oldest.n, col: x.p.oldest.col, dagen: x.p.oldest.age, min: !!x.p.oldest.min } : null,
+        piston: x.wear ? { n: x.wear.n, col: x.wear.col || '', status: x.wear.w.status, dagen: x.wear.w.daysLeft, over: x.wear.w.left, stand: x.wear.w.piston, grens: L.v } : null,
+      },
+    }));
+    const sig = JSON.stringify(data);
+    if (sig === laatst) return;
+    laatst = sig;
+    stuur({ type: 'gezondheid', data, periode: alertsPeriodText(), fouten: [...alerts.err].map(([map, fout]) => ({ map, fout })) });
+  }
+  const renderHealthOrigineel = renderHealth;
+  renderHealth = function () { renderHealthOrigineel.apply(this, arguments); publiceer(); };
+  const renderShareOrigineel = renderShare;
+  renderShare = function () {
+    renderShareOrigineel.apply(this, arguments);
+    stuur({ type: 'share', klaar: !!share.items, nodig: share.need || '', fout: share.error || '', aantal: share.items ? share.items.length : 0 });
+    if (share.items && teOpenen) { const m = teOpenen; teOpenen = null; open(m); }
+  };
+  function open(m) {
+    if (!share.items) { teOpenen = m; return; }
+    openShare(m.map, m.tab || 'overview').then(() => stuur({ type: 'geopend', map: m.map }));
+  }
+  addEventListener('message', e => {
+    const m = e.data;
+    if (!m || !m.bossService) return;
+    if (m.type === 'open' && m.map) { if (m.map !== direct) open(m); }
+    else if (m.type === 'home') showHome(true);
+    else if (m.type === 'modus') {
+      document.documentElement.classList.toggle('boss-winkel', m.modus === 'winkel');
+      // All shops: start on "Machine overview" the first time (the tool remembers the tab after that)
+      if (m.modus === 'alle' && !store.get('ha.hometab')) setHomeTab('health');
+    }
+    else if (m.type === 'winkels') {
+      // Shop names from BOSS Service for folders the tool has no name for yet
+      let n = 0;
+      for (const [map, naam] of Object.entries(m.namen || {})) if (naam && !shopOf(map)) { store.set('ha.share.' + map, naam); n++; }
+      if (n) { renderShare(); renderAlerts(); }
+    }
+  });
+  /* One shop (tab of a customer or machine): read only that folder's DeviceDriverDatabase.mdf.
+     The share is not listed and the other shops are not scanned, which takes long over the network.
+     BOSS passes the folder as window.BOSS_EMBED.map (srcdoc) or ?map= (file next to the app). */
+  let direct = window.BOSS_EMBED && window.BOSS_EMBED.map ? window.BOSS_EMBED.map : '';
+  function paneel(html) {
+    let p = document.getElementById('boss-direct');
+    if (!html) { if (p) p.remove(); return; }
+    if (!p) { p = document.createElement('div'); p.id = 'boss-direct'; p.className = 'empty'; p.style.margin = '16px 0'; document.querySelector('.page').prepend(p); }
+    p.innerHTML = html;
+  }
+  async function openDirect(vraag) {
+    const map = direct;
+    stuur({ type: 'winkel', staat: 'laden', map });
+    paneel(`Opening <b>${esc(map)}</b>…`);
+    try {
+      share.dir = share.dir || await idbGet('shareDir');
+      if (!share.dir) {
+        // No share folder chosen yet on this PC: the normal start screen asks for it, then this shop opens
+        paneel(''); stuur({ type: 'winkel', staat: 'kies', map });
+        direct = ''; document.documentElement.classList.remove('boss-direct'); teOpenen = { map }; fetchShare(false);
+        return;
+      }
+      let p = await share.dir.queryPermission({ mode: 'read' });
+      if (p !== 'granted' && vraag) p = await share.dir.requestPermission({ mode: 'read' });
+      if (p !== 'granted') {
+        stuur({ type: 'winkel', staat: 'toegang', map });
+        paneel(`The browser needs your OK to read the share folder <b class="mono">${esc(share.dir.name)}</b> again.<p><button class="btn primary" type="button" id="boss-toegang">Allow and open ${esc(map)}</button></p>`);
+        document.getElementById('boss-toegang').addEventListener('click', () => openDirect(true));
+        return;
+      }
+      busy(true, `Fetching ${map} from the file share…`);
+      const dir = await share.dir.getDirectoryHandle(map);
+      let fh = null;
+      for await (const h of dir.values()) if (h.kind === 'file' && /^devicedriverdatabase\.mdf$/i.test(h.name)) { fh = h; break; }
+      if (!fh) throw new Error(`there is no DeviceDriverDatabase.mdf in ${map}`);
+      const buf = await (await fh.getFile()).arrayBuffer();
+      busy(true, `Reading ${map}…`);
+      await new Promise(r => setTimeout(r, 30));
+      const raw = MDF.toRaw(buf, `${map}\\DeviceDriverDatabase.mdf`);
+      raw.meta.shareName = map;
+      paneel('');
+      load(raw, false);
+      // e.g. straight to the Errors tab when opened from an error alert
+      if (window.BOSS_EMBED.tab && TABS.includes(window.BOSS_EMBED.tab)) setTab(window.BOSS_EMBED.tab);
+      stuur({ type: 'winkel', staat: 'open', map });
+      stuur({ type: 'geopend', map });
+    } catch (e) {
+      stuur({ type: 'winkel', staat: 'fout', map, fout: e.message || String(e) });
+      paneel(`Couldn't open <b>${esc(map)}</b> from the file share (${esc(e.message || String(e))}).`);
+    } finally { busy(false); }
+  }
+  // One shop (tab of a customer or machine): BOSS makes the frame as tall as the content, so there is no
+  // scrollbar inside the frame and the page itself scrolls
+  if (direct) {
+    let vorige = 0;
+    const meld = () => { const r = document.body.getBoundingClientRect(), mb = parseFloat(getComputedStyle(document.body).marginBottom) || 0; const h = Math.ceil(r.bottom + scrollY + mb) + 2; if (Math.abs(h - vorige) > 2) { vorige = h; stuur({ type: 'hoogte', h }); } };
+    new ResizeObserver(meld).observe(document.body);
+    meld();
+  }
+  if (direct) {
+    document.documentElement.classList.add('boss-winkel', 'boss-direct');
+    const st = document.createElement('style');
+    st.textContent = ':root.boss-direct #welcome { display: none !important; }';
+    document.head.appendChild(st);
+    openDirect(false);
+  }
+
+  stuur({ type: 'klaar', modus: SHARE_MODE, direct: !!direct });
+  stuur({ type: 'share', klaar: !!share.items, nodig: share.need || '', fout: share.error || '', aantal: share.items ? share.items.length : 0, modus: SHARE_MODE });
+})();
+'@
+
+$einde = "// Nothing is shown until a DeviceDriverDatabase.mdf is opened.`n})();"
+$i = $html.LastIndexOf($einde)
+if ($i -lt 0) { $einde = $einde.Replace("`n", "`r`n"); $i = $html.LastIndexOf($einde) }
+if ($i -lt 0) { throw 'Het einde van de module van de tool is niet gevonden; de structuur van de tool is veranderd.' }
+$voor = $html.Substring(0, $i + $einde.Length - 5)   # up to and including the comment line, without "})();"
+$html = $voor + $brug + "`n})();" + $html.Substring($i + $einde.Length)
+# The tool's own start: list the share and scan every shop. With one shop asked by BOSS that is skipped
+# (the bridge opens that shop directly), so the tab of a customer opens without waiting for all shops.
+$start = "renderAlerts();`nfetchShare(false);"
+if (-not $html.Contains($start)) { $start = $start.Replace("`n", "`r`n") }
+if (-not $html.Contains($start)) { throw 'De opstart van de tool (fetchShare) is niet gevonden; de structuur van de tool is veranderd.' }
+$html = $html.Replace($start, "renderAlerts();`nif (!(window.BOSS_EMBED && window.BOSS_EMBED.map)) fetchShare(false);")
+# The scan of each shop also keeps its error log of the last 60 days of data (for the error alerts in BOSS):
+# [time, short text, message, during, channel, 1 = channel taken from the other errors within 3 minutes]
+$sumEinde = 'aerr: D.aerr.map(e => [e.t, e.c]), wearErr,'
+if (-not $html.Contains($sumEinde)) { throw 'shopSummary van de tool is niet gevonden; de structuur van de tool is veranderd.' }
+$html = $html.Replace($sumEinde, $sumEinde + ' bossErrs: (() => { const van = end - 60 * DAY, out = []; for (const e of D.errs) { if (e.t < van) continue; let c = e.c ?? null, af = 0; if (c == null || c === 99) { const near = new Set(D.errs.filter(o => o !== e && o.c != null && o.c !== 99 && Math.abs(o.t - e.t) <= 3 * 60000).map(o => o.c)); if (near.size === 1) { c = [...near][0]; af = 1; } } out.push([e.t, e.sh || "", e.msg || "", e.ph || "", c, af]); } return out; })(),')
+# Cached scans without that log are read again once
+if (-not ($html -match 'const SCAN_V = (\d+);')) { throw 'SCAN_V van de tool is niet gevonden.' }
+$html = [regex]::Replace($html, 'const SCAN_V = (\d+);', 'const SCAN_V = ''$1-boss1'';')
+
+# ?map=...&modus=winkel when the copy is opened as a file next to the app (the single-file version sets BOSS_EMBED itself)
+$param = '<script>try { if (!window.BOSS_EMBED) { const p = new URLSearchParams(location.search); if (p.get("map")) window.BOSS_EMBED = { map: p.get("map"), modus: p.get("modus") || "winkel", tab: p.get("tab") || "" }; } } catch (e) {}</script>'
+$i = $html.IndexOf('<meta charset="utf-8">')
+$html = $html.Insert($i + '<meta charset="utf-8">'.Length, $param)
+
+$kop = "<!-- Kopie van '$($bron.Name)' (HA Dispenser Insights) voor BOSS Service, gemaakt door build-insights.ps1 op $(Get-Date -Format 'yyyy-MM-dd HH:mm'). Niet met de hand aanpassen: pas het origineel aan en voer het script opnieuw uit. -->`n"
+$html = $html.Replace('<!doctype html>', "<!doctype html>`n$kop")
+
+New-Item -ItemType Directory -Force (Join-Path $root 'insights') | Out-Null
+$uit = Join-Path $root 'insights\insights.html'
+[IO.File]::WriteAllText($uit, $html, $utf8)
+Write-Host "Gemaakt: $uit uit $($bron.Name) ($([math]::Round((Get-Item $uit).Length / 1KB)) kB)"

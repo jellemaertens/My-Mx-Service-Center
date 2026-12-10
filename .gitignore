@@ -1,0 +1,4 @@
+﻿# Testbestanden en lokale instellingen blijven buiten de repo
+_test/
+.claude/settings.local.json
+*.tmp

@@ -1,0 +1,11 @@
+{
+  "name": "BOSS Service – machines & werkbonnen",
+  "short_name": "BOSS Service",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#FFFFFF",
+  "theme_color": "#0D3932",
+  "lang": "nl-BE",
+  "icons": [{ "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
