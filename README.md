@@ -1,5 +1,7 @@
 # BOSS Service: machines & werkbonnen in één app
 
+**Online (GitHub Pages):** https://jellemaertens.github.io/My-Mx-Service-Center/. Elke wijziging in deze repo staat daar binnen een minuut. De gegevens blijven in je eigen browser (IndexedDB) en in de gedeelde mappen; in deze repo staat alleen de app zelf.
+
 Een nieuwe, losstaande app die de **Shakerregistratie (Machine database)** en de **Werkbonnen-app** samenbrengt. De twee bestaande apps zijn niet aangepast. Deze app is er ook niet mee verbonden: ze heeft een eigen opslag (IndexedDB-database `boss-service`), praat niet met SharePoint, OneDrive of Supabase, en deelt geen code of bestanden met de originelen.
 
 ## Kan het samen? Ja, en het past goed
