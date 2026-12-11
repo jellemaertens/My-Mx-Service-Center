@@ -1,6 +1,6 @@
 {
-  "name": "BOSS Service – machines & werkbonnen",
-  "short_name": "BOSS Service",
+  "name": "My-Mx Service Center",
+  "short_name": "My-Mx Service Center",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
