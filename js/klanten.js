@@ -33,10 +33,14 @@ const Klanten = (() => {
   }
 
   const FILTERS = [['alle', 'Alle'], ['todo', 'To-do'], ['aandacht', 'Aandacht nodig'], ['open', 'Open werkbon'], ['dispenser', 'Dispenser-alarm']];
-  function zichtbaar(ctx) {
+  // Customers whose row in the Excel file has a Status other than "Actief" (non-actief, gestopt, …): hidden in the list
+  // unless "tonen" was clicked
+  const nonActief = (ki, k) => ki?.per.get(k.id)?.actief === false;
+  function zichtbaar(ctx, ki = null) {
     const q = norm(ui.q.trim());
     const viaSerie = new Set(q ? App.machines.filter(m => norm(m.serienummer).includes(q)).map(m => m.klantId) : []);
-    return App.klanten.filter(k => (!q || norm([k.naam, k.nummer, k.gemeente, k.postcode].join(' ')).includes(q) || viaSerie.has(k.id))
+    return App.klanten.filter(k => (ui.nonActief || !nonActief(ki, k))
+      && (!q || norm([k.naam, k.nummer, k.gemeente, k.postcode].join(' ')).includes(q) || viaSerie.has(k.id))
       && (ui.filter === 'alle' || (ui.filter === 'aandacht' && (ctx.aandacht.has(k.id) || ctx.driverRood.has(k.id)))
         || (ui.filter === 'open' && ctx.open.has(k.id)) || (ui.filter === 'todo' && ctx.todo.has(k.id)) || (ui.filter === 'dispenser' && (ctx.driverRood.has(k.id) || ctx.driverFout.has(k.id)))));
   }
@@ -62,7 +66,7 @@ const Klanten = (() => {
     const jaar = new Date().getFullYear();
     ui.sort ||= 'naam';
     const rijen = () => {
-      const lijst = zichtbaar(ctx).map(k => {
+      const lijst = zichtbaar(ctx, ki).map(k => {
         const x = ki?.per.get(k.id);
         const oh = !x ? '' : x.onderhoud === 'gedaan' ? `<span class="ov-ok">✓ ${esc(x.ohNu)}</span>` : x.onderhoud === 'tedoen' ? '<span class="ov-tedoen">te doen</span>' : x.onderhoud === 'geen' ? `<span class="muted">${esc(x.ohNu)}</span>` : `<span class="muted">${x.actief ? 'geen contract' : esc((x.status || '').toLowerCase())}</span>`;
         const ohSort = !x ? 5 : { tedoen: 0, gedaan: 1, geen: 2 }[x.onderhoud] ?? 3;
@@ -85,7 +89,11 @@ const Klanten = (() => {
           <span class="kt-badges">${badges(ctx, k)}</span></a>`).join('') || '<div class="empty" style="margin:12px">Geen klant gevonden.</div>'}
       </div>`;
     };
-    const telling = () => { const n = zichtbaar(ctx).length; return n === App.klanten.length ? `${n} klanten` : `${n} van ${App.klanten.length} klanten`; };
+    const verborgen = App.klanten.filter(k => nonActief(ki, k)).length;
+    const telling = () => {
+      const n = zichtbaar(ctx, ki).length, totaal = App.klanten.length - (ui.nonActief ? 0 : verborgen);
+      return `${n === totaal ? `${n} klanten` : `${n} van ${totaal} klanten`}${verborgen ? ` · ${verborgen} non-actieve ${ui.nonActief ? 'getoond' : 'verborgen'} <button type="button" class="linkbtn" data-kt-nonactief>${ui.nonActief ? 'verbergen' : 'tonen'}</button>` : ''}`;
+    };
     scherm(ctx, null, `
       <div class="dash-kop"><div><h1>Klanten</h1><p class="muted" data-kt-n>${telling()}</p></div>
         <div class="actions"><button type="button" class="btn primary" data-nieuwe-klant>＋ Nieuwe klant</button></div></div>
@@ -94,8 +102,11 @@ const Klanten = (() => {
         <div class="filterchips">${FILTERS.map(([v, l]) => `<button type="button" class="fchip${ui.filter === v ? ' on' : ''}" data-kf="${v}">${l}</button>`).join('')}</div>
       </div>
       <div data-kt>${tabel()}</div>`);
-    const herteken = () => { $('[data-kt]').innerHTML = tabel(); $('[data-kt-n]').textContent = telling(); bindSort(); };
-    const bindSort = () => $$('[data-kt-sort]').forEach(b => b.addEventListener('click', () => { ui.sort = b.dataset.ktSort; herteken(); }));
+    const herteken = () => { $('[data-kt]').innerHTML = tabel(); $('[data-kt-n]').innerHTML = telling(); bindSort(); };
+    const bindSort = () => {
+      $$('[data-kt-sort]').forEach(b => b.addEventListener('click', () => { ui.sort = b.dataset.ktSort; herteken(); }));
+      $('[data-kt-nonactief]')?.addEventListener('click', () => { ui.nonActief = !ui.nonActief; herteken(); });
+    };
     bindSort();
     let t;
     $('[data-kq]').addEventListener('input', e => { clearTimeout(t); t = setTimeout(() => { ui.q = e.target.value; herteken(); }, 120); });

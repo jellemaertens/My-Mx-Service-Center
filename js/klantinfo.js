@@ -440,7 +440,8 @@ const Klantinfo = (() => {
       const laatste = oh.find(o => !geen(o.waarde)) || null; // last real maintenance
       per.set(k.id, {
         site: r.site, status, actief, contract, metContract, ohNu: nu,
-        onderhoud: nu ? (geen(nu) ? 'geen' : 'gedaan') : (actief && metContract ? 'tedoen' : ''),
+        // Nothing in "OH <this year>" for an active customer: still to do (with or without a service contract)
+        onderhoud: nu ? (geen(nu) ? 'geen' : 'gedaan') : (actief ? 'tedoen' : ''),
         ohNuDatum: nu && !geen(nu) ? datumUit(nu) : null,
         laatsteOh: laatste ? { jaar: laatste.jaar, waarde: laatste.waarde, datum: datumUit(laatste.waarde) } : null,
       });
