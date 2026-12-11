@@ -381,6 +381,10 @@ button.stat[data-kpi]:hover{filter:brightness(1.15)}
 .tl-verborgen{margin-top:10px; font-size:.8125rem; color:var(--muted)}
 /* Klant info (Opvolging onderhoud MYMX.xlsx) */
 .ki-balk{margin-bottom:14px}
+/* Device not linked to the shared folders: a band under the header on every page */
+.gedeeld-melding{padding:9px 20px; background:color-mix(in srgb, var(--danger) 12%, var(--bg, #fff)); border-bottom:1px solid color-mix(in srgb, var(--danger) 35%, transparent); color:var(--ink, inherit); font-size:.875rem; line-height:1.4}
+.gedeeld-melding b{color:var(--danger)}
+.gedeeld-melding a{font-weight:600; margin-left:4px}
 /* The cards stack in columns without empty space under a short card (masonry with CSS columns) */
 .ki-groepen{columns:2 400px; column-gap:12px}
 .ki-groepen > .card{break-inside:avoid; display:block; width:100%; margin-bottom:12px; padding:12px 16px}

@@ -497,6 +497,8 @@ async function viewOnderdelen() {
   $('[data-list]').addEventListener('click', e => { const b = e.target.closest('[data-id]'); if (b) openOnderdeelModal(App.onderdelen.find(p => p.id === b.dataset.id), () => viewOnderdelen()); });
   $('[data-new]').addEventListener('click', () => openOnderdeelModal(null, () => viewOnderdelen()));
   $('[data-import]').addEventListener('click', async () => {
+    const reden = MapSync.nietKlaar();
+    if (reden) { alert(`Inlezen kan nog niet.\n\n${reden}\n\nZo komt de onderdelenlijst in de gedeelde gegevens die iedereen ziet.`); return; }
     const [file] = await pickFiles({ accept: '.csv,text/csv' });
     if (!file) return;
     const n = await Import.onderdelenCsv(await readText(file));
@@ -593,8 +595,15 @@ async function viewInstellingen() {
     const [file] = await pickFiles({ accept: '.json,application/json' });
     if (file && await Import.backupTerugzetten(file)) { await boot(); toast('Back-up teruggezet'); }
   });
+  // Importing only into the shared data: otherwise this device makes its own copies of customers and machines
+  const magInlezen = () => {
+    const reden = MapSync.nietKlaar();
+    if (reden) alert(`Inlezen kan nog niet.\n\n${reden}\n\nZo komt alles in de gedeelde gegevens die iedereen ziet, en ontstaan er geen dubbele klanten of machines.`);
+    return !reden;
+  };
   const toonResultaat = (titel, regels) => { $('[data-imp-result]').innerHTML = `<div class="notice"><b>${esc(titel)}</b><ul style="margin:6px 0 0;padding-left:18px">${regels.map(r => `<li>${esc(r)}</li>`).join('')}</ul></div>`; };
   $('[data-imp-wb]').addEventListener('click', async () => {
+    if (!magInlezen()) return;
     const [file] = await pickFiles({ accept: '.json,application/json' });
     if (!file) return;
     try {
@@ -604,6 +613,7 @@ async function viewInstellingen() {
     } catch (e) { toonResultaat('Inlezen mislukt', [e.message || String(e)]); }
   });
   $('[data-imp-shaker]').addEventListener('click', async () => {
+    if (!magInlezen()) return;
     const files = await pickFiles({ directory: true });
     if (!files.length) return;
     $('[data-imp-result]').innerHTML = '<div class="notice">Bezig met inlezen…</div>';
@@ -614,6 +624,7 @@ async function viewInstellingen() {
     } catch (e) { toonResultaat('Inlezen mislukt', [e.message || String(e)]); }
   });
   $('[data-imp-klanten]').addEventListener('click', async () => {
+    if (!magInlezen()) return;
     const [file] = await pickFiles({ accept: '.csv,text/csv' });
     if (!file) return;
     const r = await Import.klantenCsv(await readText(file));

@@ -58,10 +58,18 @@ const Driver = (() => {
   // New health from the tool: keep it, and link folders to dispensers with the same serial number
   async function ontvang(data, periode) {
     const nu = new Date().toISOString();
-    // Replacements from earlier scans stay (a scan over a shorter period or of fewer backups drops none)
-    await DB.bulkPut('driverdata', data.map(d => { const oud = perMap.get(d.map)?.vervangingen; return { ...d, vervangingen: voegSamen(oud, d.vervangingen) || oud || d.vervangingen || [], id: d.map, periode, ontvangen: nu }; }));
-    await laad();
+    // Replacements from earlier scans stay (a scan over a shorter period or of fewer backups drops none), and so does
+    // "read" on the alerts. Shared through the machines folder: only what really changed is written (not every scan).
+    const inhoud = r => { const { _t, ontvangen, uit, hierT, ...rest } = r || {}; return JSON.stringify(rest); };
+    const nieuw = data.map(d => {
+      const oud = perMap.get(d.map);
+      return { ...d, vervangingen: voegSamen(oud?.vervangingen, d.vervangingen) || oud?.vervangingen || d.vervangingen || [], ...(oud?.gelezenTot ? { gelezenTot: oud.gelezenTot } : {}), id: d.map, periode, ontvangen: nu };
+    }).filter(r => inhoud(r) !== inhoud(perMap.get(r.id)));
     let gekoppeld = 0, bewaard = 0;
+    await Store.stilletjes(async () => {
+      if (nieuw.length) await Store.bulkPut('driverdata', nieuw);
+    });
+    await laad();
     await Store.stilletjes(async () => {
       for (const d of data) {
         if (machineVanMap(d.map)) continue;
@@ -244,19 +252,24 @@ const Driver = (() => {
     }
     return [...per.values()].map(g => ({ ...g, kanalen: [...g.kanalen].sort((a, b) => a - b), regels: g.regels.sort((a, b) => b.t - a.t) })).sort((a, b) => b.laatste - a.laatste);
   }
-  // "Read" alerts: per backup folder the time of the newest error at the moment it was marked as read (on this device).
+  // "Read" alerts: per backup folder the time of the newest error at the moment it was marked as read. Kept on the
+  // shared health record (gelezenTot), so it counts for everyone; an older mark of this device (settings) still counts.
   // A newer error of a watched code brings the alert back, with only the new errors.
-  const gelezen = () => App.settings.driverGelezen || {};
-  const ongelezen = d => foutMeldingen(d, gelezen()[d.map] || 0);
+  const gelezenVan = d => Math.max(d?.gelezenTot || 0, (App.settings.driverGelezen || {})[d?.map] || 0);
+  const ongelezen = d => foutMeldingen(d, gelezenVan(d));
   async function markeerGelezen(map) {
     const d = perMap.get(map); if (!d) return;
-    const t = Math.max(0, ...foutMeldingen(d).map(g => g.laatste));
-    App.settings.driverGelezen = { ...gelezen(), [map]: t };
-    await saveSettings();
+    d.gelezenTot = Math.max(0, ...foutMeldingen(d).map(g => g.laatste));
+    await Store.stilletjes(() => Store.put('driverdata', d));
   }
-  async function gelezenTerug() { App.settings.driverGelezen = {}; await saveSettings(); }
+  async function gelezenTerug() {
+    const terug = alle().filter(d => d.gelezenTot);
+    for (const d of terug) delete d.gelezenTot;
+    await Store.stilletjes(async () => { if (terug.length) await Store.bulkPut('driverdata', terug); });
+    App.settings.driverGelezen = {}; await saveSettings();
+  }
   // Shops whose errors in the window are hidden because they were marked as read
-  const gelezenVerborgen = () => alle().filter(d => gelezen()[d.map] && foutMeldingen(d).length > 0 && !ongelezen(d).length);
+  const gelezenVerborgen = () => alle().filter(d => gelezenVan(d) && foutMeldingen(d).length > 0 && !ongelezen(d).length);
   const alleFoutMeldingen = () => alle().map(d => ({ d, m: machineVanMap(d.map), groepen: ongelezen(d) })).filter(x => x.groepen.length).sort((a, b) => b.groepen[0].laatste - a.groepen[0].laatste);
   const foutChip = g => `<span class="dpunt crit" title="${esc(g.code + ' ' + g.tekst)}">${esc(g.code)} ${esc(g.tekst)} · ${g.n}× · ${g.kanalen.length ? 'kanaal ' + g.kanalen.join(', ') : 'kanaal onbekend'}</span>`;
   function foutBlok(d) {

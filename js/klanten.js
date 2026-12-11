@@ -209,8 +209,8 @@ const Klanten = (() => {
         <h1>${groet}</h1>
         <p class="muted">Welkom in BOSS Service: klanten, machines, werkbonnen en de Driverdatabase op één plek. Zo begin je:</p>
         <div class="stappen">
-          <a class="stap" href="#/instellingen"><b>1. Gegevens inlezen</b><span>Uit de Werkbonnen-app en de Shakerregistratie (Instellingen › Gegevens importeren).</span></a>
-          <a class="stap" href="#/instellingen"><b>2. Gedeelde mappen kiezen</b><span>Zodat je collega's hetzelfde zien (Instellingen › Gedeelde mappen).</span></a>
+          <a class="stap" href="#/instellingen"><b>1. Gedeelde mappen kiezen</b><span>Altijd eerst: dan werk je met dezelfde gegevens als je collega's (Instellingen › Gedeelde mappen). De klanten en machines komen daarna vanzelf binnen.</span></a>
+          <a class="stap" href="#/instellingen"><b>2. Klantenbestand koppelen</b><span>Opvolging onderhoud MYMX.xlsx (tab Klant info bij een klant).</span></a>
           <a class="stap" href="#/dispensers"><b>3. Dispensers scannen</b><span>De Driverdatabase-share één keer kiezen in Dispenser Insights.</span></a>
         </div>
       </div>` : `

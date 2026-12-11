@@ -32,8 +32,19 @@ const Import = (() => {
   // All customer records of the same shop (same customer number), to look for the same machine
   const groepVan = k => k.nummer ? App.klanten.filter(x => sleutel(x.nummer) === sleutel(k.nummer)).map(x => x.id) : [k.id];
 
-  async function nieuweKlant(k) {
-    const rec = { id: uid(), ...Object.fromEntries(KLANT_VELDEN.map(v => [v, ''])), land: 'BE', ...k };
+  // Fixed ids for records made from the old apps' data: every device reads the same shared folders, so two devices that
+  // read the same new registration make the same record (same id) and the sync keeps one, instead of two copies.
+  function vasteHash(s) {
+    let a = 0x811c9dc5, b = 0x01000193;
+    for (const c of String(s)) { const x = c.codePointAt(0); a = Math.imul(a ^ x, 16777619) >>> 0; b = Math.imul(b ^ x, 2246822519) >>> 0; }
+    return a.toString(36) + b.toString(36);
+  }
+  const vasteId = (soort, sleutelTekst) => `${soort}-${vasteHash(sleutelTekst)}`;
+
+  async function nieuweKlant(k, id = uid()) {
+    const al = App.klanten.find(x => x.id === id);
+    if (al) return al; // made by another device already (same fixed id)
+    const rec = { id, ...Object.fromEntries(KLANT_VELDEN.map(v => [v, ''])), land: 'BE', ...k };
     await Store.put('klanten', rec);
     App.klanten.push(rec);
     return rec;
@@ -77,7 +88,7 @@ const Import = (() => {
         await bewaar('klanten', bestaand, voor);
         klantMap.set(k.id, bestaand.id); r.kSamen++;
       } else {
-        const rec = { ...Object.fromEntries(KLANT_VELDEN.map(v => [v, k[v] ?? ''])), id: App.klanten.some(x => x.id === k.id) ? uid() : k.id, ...(live ? { appGewijzigd: k.gewijzigd || '' } : {}) };
+        const rec = { ...Object.fromEntries(KLANT_VELDEN.map(v => [v, k[v] ?? ''])), id: App.klanten.some(x => x.id === k.id) ? vasteId('wa', k.id) : k.id, ...(live ? { appGewijzigd: k.gewijzigd || '' } : {}) };
         await bewaar('klanten', rec); App.klanten.push(rec);
         klantMap.set(k.id, rec.id); r.kNieuw++;
       }
@@ -102,7 +113,7 @@ const Import = (() => {
         await bewaar('machines', bestaand, voor);
         machineMap.set(m.id, bestaand.id); r.mSamen++;
       } else {
-        const rec = { id: alleMachines.some(x => x.id === m.id) ? uid() : m.id, klantId, ...nieuw, bouwjaar: null, cycli: null, opmerking: '', werkbonAppId: m.id, aangemaakt: new Date().toISOString(), gewijzigd: new Date().toISOString(), log: [], ...(live ? { appGewijzigd: m.gewijzigd || '' } : {}) };
+        const rec = { id: alleMachines.some(x => x.id === m.id) ? vasteId('wa', m.id) : m.id, klantId, ...nieuw, bouwjaar: null, cycli: null, opmerking: '', werkbonAppId: m.id, aangemaakt: new Date().toISOString(), gewijzigd: new Date().toISOString(), log: [], ...(live ? { appGewijzigd: m.gewijzigd || '' } : {}) };
         await bewaar('machines', rec); alleMachines.push(rec);
         machineMap.set(m.id, rec.id); r.mNieuw++;
       }
@@ -125,7 +136,7 @@ const Import = (() => {
     const monteurs = await DB.getAll('monteurs');
     for (const mt of data.monteurs || []) {
       if (monteurs.some(x => norm(x.naam) === norm(mt.naam))) continue;
-      await bewaar('monteurs', { id: uid(), naam: mt.naam, prefix: mt.prefix || '', actief: mt.actief !== false }); r.monteurs++;
+      await bewaar('monteurs', { id: vasteId('mt', norm(mt.naam)), naam: mt.naam, prefix: mt.prefix || '', actief: mt.actief !== false }); r.monteurs++;
     }
 
     const bestaandeWb = new Map((await DB.getAll('werkbonnen')).map(w => [w.id, w]));
@@ -220,7 +231,7 @@ const Import = (() => {
       const k = zoekKlant({ nummer: w.nummer, adres: w.adres, postcode: w.postcode, namen: [...w.regels, ...w.namen] });
       if (k) { if (vul(k, { telefoon: w.telefoon, email: w.email, groep: w.groep, gemeente: w.gemeente }, ['telefoon', 'email', 'groep', 'gemeente'])) { await Store.put('klanten', k); r.gewijzigd++; } return k; }
       r.kNieuw++; r.gewijzigd++;
-      return nieuweKlant({ nummer: w.nummer, naam: w.namen.join(' / '), groep: w.groep, adres: w.adres, postcode: w.postcode, gemeente: w.gemeente, land: w.land || 'BE', telefoon: w.telefoon, email: w.email });
+      return nieuweKlant({ nummer: w.nummer, naam: w.namen.join(' / '), groep: w.groep, adres: w.adres, postcode: w.postcode, gemeente: w.gemeente, land: w.land || 'BE', telefoon: w.telefoon, email: w.email }, vasteId('sr', sleutel(w.key)));
     };
     for (const w of winkels.values()) await klantVoorWinkel(w);
 
@@ -236,7 +247,7 @@ const Import = (() => {
     for (const sm of perId.values()) {
       const w = winkels.get(sm.klant) || perRij.get(sm.klant);
       const klant = w ? await klantVoorWinkel(w)
-        : zoekKlant({ nummer: sm.klantnummer, namen: String(sm.klantnaam || '').split(' / ') }) || (r.kNieuw++, r.gewijzigd++, await nieuweKlant({ nummer: sm.klantnummer || '', naam: sm.klantnaam || 'Onbekende klant' }));
+        : zoekKlant({ nummer: sm.klantnummer, namen: String(sm.klantnaam || '').split(' / ') }) || (r.kNieuw++, r.gewijzigd++, await nieuweKlant({ nummer: sm.klantnummer || '', naam: sm.klantnaam || 'Onbekende klant' }, vasteId('sr', sleutel(`${sm.klantnummer || ''}|${sm.klantnaam || ''}`))));
       const soort = sm.soort === 'dispenser' ? 'dispenser' : 'shaker';
       const groep = groepVan(klant);
       const sn = sleutel(sm.serienummer);
@@ -250,7 +261,7 @@ const Import = (() => {
       const updatedAt = sm.updatedAt ? new Date(sm.updatedAt).toISOString() : new Date().toISOString();
       let voor = null;
       if (m) { voor = zonderT(m); m.shakerId === sm.id ? r.mBijgewerkt++ : r.mSamen++; }
-      else { m = { id: uid(), klantId: klant.id, soort, merk: '', type: '', serienummer: '', bouwjaar: null, cycli: null, opmerking: '', aangemaakt: sm.createdAt ? new Date(sm.createdAt).toISOString() : updatedAt, log: [] }; alleMachines.push(m); r.mNieuw++; }
+      else { m = { id: alleMachines.some(x => x.id === vasteId('sr', sm.id)) ? uid() : vasteId('sr', sm.id), klantId: klant.id, soort, merk: '', type: '', serienummer: '', bouwjaar: null, cycli: null, opmerking: '', aangemaakt: sm.createdAt ? new Date(sm.createdAt).toISOString() : updatedAt, log: [] }; alleMachines.push(m); r.mNieuw++; }
       // Known version (read before, or written by BOSS Service itself): nothing to take over
       const updatedMs = Number(sm.updatedAt) || 0;
       const bekend = m.shakerId === sm.id && m.shakerBekend !== undefined && updatedMs <= (m.shakerBekend || 0);
@@ -275,7 +286,7 @@ const Import = (() => {
         m.log = (m.log || []).filter(l => !(l.bron === 'import' && l.shakerId === sm.id));
         const vorig = {};
         for (const [k, v] of Object.entries(waarden)) { vorig[k] = m[k] ?? null; m[k] = v; }
-        m.log.push({ id: uid(), datum: updatedAt, door: sm.updatedBy || sm.createdBy || '', bron: 'import', shakerId: sm.id, waarden, vorig, samenvatting: 'Uit de Shakerregistratie' });
+        m.log.push({ id: vasteId('srl', `${sm.id}|${updatedAt}`), datum: updatedAt, door: sm.updatedBy || sm.createdBy || '', bron: 'import', shakerId: sm.id, waarden, vorig, samenvatting: 'Uit de Shakerregistratie' });
         m.gewijzigd = updatedAt;
         m.gewijzigdDoor = sm.updatedBy || sm.createdBy || '';
       }
@@ -288,7 +299,7 @@ const Import = (() => {
         if (!f) { r.fotoWeg++; continue; }
         // A copy in memory: a File from a synced folder becomes unreadable once OneDrive replaces it
         const blob = new Blob([await f.arrayBuffer()], { type: f.type || 'image/jpeg' });
-        await Store.put('fotos', { id: uid(), ouderType: 'machine', ouderId: m.id, blob, bijschrift: '', datum: new Date(f.lastModified || Date.now()).toISOString(), bron: pad });
+        await Store.put('fotos', { id: vasteId('srf', `${m.id}|${pad}`), ouderType: 'machine', ouderId: m.id, blob, bijschrift: '', datum: new Date(f.lastModified || Date.now()).toISOString(), bron: pad });
         alGeimporteerd.add(pad);
         r.fotos++; r.gewijzigd++;
       }
@@ -360,7 +371,8 @@ const Import = (() => {
       // The Shakerregistratie holds shakers, mixers and dispensers that were registered (have a condition)
       const hoort = !m.shakerVerwijderd && s !== 'andere' && (m.shakerId || ALLE_STAAT_VELDEN.some(v => m[v]));
       if (!hoort) { zonderVlag(m, 'shaker'); await Store.put('machines', m); r.gewijzigd++; continue; }
-      const id = m.shakerId || uid();
+      // A new registration gets an id from the machine: if two devices write it back, it stays one registration
+      const id = m.shakerId || `bs-${m.id}`;
       const F = m.shakerId ? await leesJson(machinesDir, `${id}.json`) : null;
       if (!F && m.shakerId && m.shakerBekend !== undefined) continue; // deleted there (or not synced yet): never bring it back
       if (F && (Number(F.updatedAt) || 0) > (m.shakerBekend || 0) && (Number(F.updatedAt) || 0) > (m.hierT || 0)) {
@@ -567,7 +579,7 @@ const Import = (() => {
       const nr = sleutel(row.nummer);
       const k = App.klanten.find(x => (nr ? sleutel(x.nummer) === nr : true) && sleutel(x.naam) === sleutel(row.naam));
       if (k) { let n = 0; for (const [f, v] of Object.entries(row)) if (v && k[f] !== v) { k[f] = v; n++; } if (n) { await Store.put('klanten', k); bijgewerkt++; } }
-      else { await nieuweKlant(row); nieuw++; }
+      else { await nieuweKlant(row, vasteId('kl', sleutel(`${row.nummer || ''}|${row.naam}`))); nieuw++; }
     }
     return { nieuw, bijgewerkt };
   }

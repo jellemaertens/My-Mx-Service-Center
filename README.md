@@ -187,9 +187,20 @@ BOSS Service zet al haar bestanden in de submap **`BOSS Service`** van de gekoze
 | Map | Inhoud van `BOSS Service/` |
 |---|---|
 | Werkbonnenmap | `werkbonnen/` (één JSON per werkbon, bv. `SV-2026-0012 <id>.json`, met de handtekening), `fotos/` (foto's van werkbonnen: `.jpg` + `.json`), `onderdelen/`, `monteurs/` |
-| Machinemap | `klanten/`, `machines/` (met staat en historiek), `fotos/` (foto's van machines) |
+| Machinemap | `klanten/`, `machines/` (met staat en historiek), `incidenten/`, `driverdata/` (toestand per dispenser uit Dispenser Insights, met "gelezen" van de foutmeldingen), `fotos/` (foto's van machines) |
 
 Daarin staat ook `boss-service.json`, zodat de app herkent welke map wat is. Pas de bestanden niet met de hand aan.
+
+### Iedereen werkt op dezelfde gegevens
+
+De app wordt door meerdere personen gebruikt. Er is daarom maar één set gegevens: die in de twee gedeelde mappen. Elk toestel houdt een kopie bij om ook offline te kunnen werken, en synchroniseert die. Zo ontstaan er geen dubbele klanten of machines:
+
+- **Eerst de gedeelde mappen.** Een toestel dat niet aan beide gedeelde mappen gekoppeld is, krijgt op elke pagina een rode melding: wat je er invoert, staat dan alleen op dat toestel. *Gegevens importeren* (back-up van de Werkbonnen-app, map van de Shakerregistratie, klantenlijst, onderdelenlijst) en nieuwe klanten uit *Opvolging onderhoud MYMX.xlsx* wachten tot het toestel aan beide mappen gekoppeld is en ze in deze sessie zonder fouten heeft ingelezen.
+- **Vaste id's bij het inlezen uit de oude apps.** Elk toestel leest de mappen van de Shakerregistratie en de Werkbonnen-app mee in. Een nieuwe registratie krijgt daarom een id die uit de bron volgt (`sr-…` voor de Shakerregistratie, `wa-…` bij een botsing met de Werkbonnen-app, `mt-…` voor monteurs, `kl-…` uit een klantenlijst). Twee toestellen die dezelfde registratie inlezen, maken zo hetzelfde record en de synchronisatie houdt er één over. Ook een registratie die BOSS naar de Shakerregistratie terugschrijft, krijgt een vaste id (`bs-<machine-id>`).
+- **Dispenser Insights wordt gedeeld.** De toestand per dispenser (`driverdata/`) en "gelezen" bij een foutmelding staan in de machinemap. Een collega die zelf niet scande, ziet dezelfde toestand en meldingen. Na een scan worden alleen de dispensers geschreven waarvan iets veranderde.
+- **Vangnet.** Ontstaat er toch een kopie van een klant vanuit Excel (`ki-…`), dan voegt de app die vanzelf samen met de bestaande klant (zie *Klant info*).
+
+Persoonlijk per toestel blijven: wie het toestel gebruikt, de recent geopende klanten, en de instellingen voor de foutmeldingen op het startscherm (welke foutcodes, hoeveel dagen).
 
 ### Delen met de Werkbonnen-app en de Shakerregistratie
 

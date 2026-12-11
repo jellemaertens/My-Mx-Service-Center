@@ -14,11 +14,12 @@
 
 const SYNC_MAPPEN = {
   werkbonnen: { titel: 'Werkbonnenmap', collecties: ['werkbonnen', 'onderdelen', 'monteurs', 'extern', 'fotos'], voorbeeld: 'BOSS Service - Werkbonnen' },
-  machines: { titel: 'Machinemap', collecties: ['klanten', 'machines', 'incidenten', 'fotos'], voorbeeld: 'BOSS Service - Machines' },
+  // driverdata: the health per dispenser backup from Dispenser Insights (shared, so a colleague who did not scan sees it too)
+  machines: { titel: 'Machinemap', collecties: ['klanten', 'machines', 'incidenten', 'driverdata', 'fotos'], voorbeeld: 'BOSS Service - Machines' },
 };
 const DATA_SUBMAP = 'BOSS Service'; // our own files always live in this subfolder of the chosen folder
 const OUDE_APPS = { 'werkbonnen-app': 'Werkbonnen-app', shakerregistratie: 'Shakerregistratie' };
-const MAP_VAN = { klanten: 'machines', machines: 'machines', incidenten: 'machines', werkbonnen: 'werkbonnen', onderdelen: 'werkbonnen', monteurs: 'werkbonnen', extern: 'werkbonnen' };
+const MAP_VAN = { klanten: 'machines', machines: 'machines', incidenten: 'machines', driverdata: 'machines', werkbonnen: 'werkbonnen', onderdelen: 'werkbonnen', monteurs: 'werkbonnen', extern: 'werkbonnen' };
 // (fotos also holds the mails linked to an incident: they go with the incidents to the machine folder)
 const mapVoor = (store, rec) => store === 'fotos' ? (rec?.ouderType === 'machine' || rec?.ouderType === 'incident' ? 'machines' : 'werkbonnen') : MAP_VAN[store];
 // Which old app should hear about a change made in BOSS Service ("terugschrijven"):
@@ -324,6 +325,17 @@ const MapSync = (() => {
     return veranderd;
   }
 
+  // Everyone works on the same data: this device has both shared folders, access to them, and read them in this
+  // session without errors. Otherwise a reason (and importing or making customers from Excel waits).
+  function nietKlaar() {
+    if (!ondersteund) return 'Deze browser kan de gedeelde mappen niet openen: gebruik Microsoft Edge of Google Chrome op een pc.';
+    const ontbreekt = Object.keys(SYNC_MAPPEN).filter(m => !st.handles[m]);
+    if (ontbreekt.length) return `Dit toestel is nog niet gekoppeld aan de gedeelde ${ontbreekt.map(m => SYNC_MAPPEN[m].titel.toLowerCase()).join(' en de ')}. Kies ze in Instellingen › Gedeelde mappen.`;
+    if (toegangNodig().length) return 'De browser vraagt opnieuw toegang tot de gedeelde mappen. Klik bovenaan op "Toegang geven".';
+    if (!st.laatst || Object.keys(st.fout).length) return 'De gedeelde mappen zijn nog niet (volledig) ingelezen. Wacht tot bovenaan ✓ staat en probeer opnieuw.';
+    return '';
+  }
+
   /* ---------- Status ---------- */
   function status() {
     const gekozen = Object.keys(SYNC_MAPPEN).filter(m => st.handles[m]);
@@ -334,6 +346,13 @@ const MapSync = (() => {
     return { tekst: st.laatst ? `✓ ${new Date(st.laatst).toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit' })}` : '✓', soort: 'ok' };
   }
   function teken() {
+    // A device that does not work with the shared folders: say so on every page (its data stays on this device only)
+    const melding = document.getElementById('gedeeld-melding');
+    if (melding) {
+      const ontbreekt = !ondersteund || Object.keys(SYNC_MAPPEN).some(m => !st.handles[m]);
+      melding.hidden = !ontbreekt;
+      if (ontbreekt) melding.innerHTML = `<b>⚠ Niet gekoppeld aan de gedeelde gegevens.</b> ${esc(nietKlaar())} Tot dan staat wat je hier invoert alleen op dit toestel, en zien collega's het niet. ${ondersteund ? '<a href="#/instellingen">Gedeelde mappen kiezen</a>' : ''}`;
+    }
     const el = document.getElementById('sync');
     if (!el) return;
     const s = status();
@@ -349,7 +368,7 @@ const MapSync = (() => {
   window.addEventListener('focus', () => sync());
 
   return {
-    ondersteund, laad, kies, ontkoppel, geefToegang, toegangNodig, sync, gewijzigd, status, teken,
+    ondersteund, laad, kies, ontkoppel, geefToegang, toegangNodig, sync, gewijzigd, status, teken, nietKlaar,
     get state() { return st; },
     zetHandle, controleer, oudeApp, // ook voor testen met een map in de eigen browseropslag
     onChange: null,

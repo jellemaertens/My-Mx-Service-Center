@@ -328,10 +328,7 @@ const Klantinfo = (() => {
   // Only when this device has all customers. Right after installing (or before the shared machines folder has been
   // read) the list is still empty or incomplete: then every row would become a copy of an existing customer.
   function magNieuweKlanten() {
-    if (!App.klanten.length) return false;
-    const s = MapSync.state;
-    if (s.handles.machines && !(s.laatst && s.toegang.machines && !s.fout.machines)) return false;
-    return true;
+    return App.klanten.length > 0 && !MapSync.nietKlaar();
   }
 
   // Customers made from an Excel row (id "ki-…") while this device did not have the shared customers yet are copies of
