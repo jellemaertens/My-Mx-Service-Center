@@ -27,7 +27,16 @@ const Extern = (() => {
     }
     return String(van || '').replace(/<.*>/, '').replace(/"/g, '').trim();
   }
-  const datumIso = s => { const m = String(s || '').match(/(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})\b/); if (!m) return ''; const j = m[3].length === 2 ? 2000 + +m[3] : +m[3]; return `${j}-${pad2(+m[2])}-${pad2(+m[1])}`; };
+  // "07-12-2026", "27-11-26", and with a month name: "16 apr 2024", "29 mei 2024", "16 april 2024"
+  const MAAND = { jan: 1, feb: 2, mrt: 3, maa: 3, mar: 3, apr: 4, mei: 5, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, okt: 10, oct: 10, nov: 11, dec: 12 };
+  const datumIso = s => {
+    const t = String(s || '');
+    let m = t.match(/(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})\b/);
+    if (m) { const j = m[3].length === 2 ? 2000 + +m[3] : +m[3]; return `${j}-${pad2(+m[2])}-${pad2(+m[1])}`; }
+    m = t.match(/\b(\d{1,2})\s+([a-z]{3})[a-z]*\.?\s+(\d{4})\b/i);
+    if (m && MAAND[m[2].toLowerCase()]) return `${m[3]}-${pad2(MAAND[m[2].toLowerCase()])}-${pad2(+m[1])}`;
+    return '';
+  };
   // The partner's cost list (Excel): "Order", "Date", "Name", then the lines under "Item" up to "Total"
   async function leesKosten(data) {
     const wbk = await Xlsx.open(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength));
@@ -148,50 +157,114 @@ const Extern = (() => {
     return uit;
   }
   // The service report: its fields, and the lines under "Bevindingen" and "Werkzaamheden"
+  // Field labels of the partner's report: with a colon (current format) or without (older format, e.g. "Bezoek datum").
+  // A label without a colon only counts as the first piece of a line, so a column heading ("Monteur") is never a field.
+  const RAPPORT_LABELS = {
+    serviceorder: ['Serviceorder:', 'Serviceorder nummer', 'Serviceordernummer'], machine: ['Machine:'], serienummer: ['Serienummer:'],
+    bezocht: ['Bezocht op:', 'Bezoek datum', 'Bezoekdatum'], starttijd: ['Starttijd:'], werktijd: ['Werktijd:'], monteur: ['Monteur:'],
+    aanleiding: ['Aanleiding:'], referentie: ['Uw referentie:'],
+  };
+  const ALLE_LABELS = new Set(Object.values(RAPPORT_LABELS).flat().map(s => s.toLowerCase()));
+  // Where a section of the report ends: the next section, the signature or the partner's footer
+  const SECTIE_EINDE = /^(bevindingen|werkzaamheden|handtekening|gebruikte materialen|materialen\b|artikel(nummer|nr)?\b|onderdelen\b|opmerkingen klant|getekend door|niet ondertekend|reden niet ondertekend|signature|eskens\b|p\.o\. box)/i;
+  // Raise when the reader changes: external werkbonnen read with an older version are read again when opened
+  const RAPPORT_VERSIE = 2;
+  const ARTIKELCODE =/^(?=.*\d)[A-Z0-9][A-Z0-9./_-]{3,}$/i;
+  const isDatumRegel = s => /^\d{1,2}[\s./-]+(\d{1,2}|[a-z]{3,9})[\s./-]+\d{2,4}$/i.test(s.trim());
+
+  // The service report: its fields, the lines under "Bevindingen" and "Werkzaamheden", and the materials used
   async function leesRapport(data) {
     const paginas = await pdfLijnen(data);
     if (!paginas.length) return null;
-    const lijnen = paginas.flat(), isLabel = s => /:$/.test(s);
-    const veld = label => {
-      for (const l of lijnen) {
-        const i = l.items.findIndex(it => sl(it.s) === sl(label));
-        if (i < 0) continue;
-        const rest = [];
-        for (const it of l.items.slice(i + 1)) { if (isLabel(it.s)) break; rest.push(it.s); }
-        return rest.join(' ').replace(/\s+\/\s+/g, ' / ').trim();
+    const lijnen = paginas.flat();
+    // Only a service report counts (not e.g. a cost list as PDF)
+    if (!lijnen.some(l => /servicerapport|werkzaamheden|bevindingen/i.test(l.tekst))) return null;
+    const isLabel = s => /:$/.test(s) || ALLE_LABELS.has(s.toLowerCase());
+    const veld = key => {
+      for (const label of RAPPORT_LABELS[key]) {
+        const metDubbelpunt = label.endsWith(':');
+        for (const l of lijnen) {
+          const i = l.items.findIndex((it, n) => it.s.toLowerCase() === label.toLowerCase() && (metDubbelpunt || n === 0));
+          if (i < 0) continue;
+          const lx = l.items[i].x, rest = [];
+          for (const it of l.items.slice(i + 1)) { if (isLabel(it.s) || (lx < 290 && it.x > 290 && rest.length)) break; rest.push(it.s); }
+          const v = rest.join(' ').replace(/\s+\/\s+/g, ' / ').trim();
+          if (v) return v;
+        }
       }
       return '';
     };
     const vind = re => lijnen.findIndex(l => re.test(l.tekst));
-    const sectie = (vanRe, totRe) => {
+    const sectie = vanRe => {
       const a = vind(vanRe); if (a < 0) return [];
       const uitL = [];
       for (const l of lijnen.slice(a + 1)) {
-        if (totRe.test(l.tekst)) break;
-        if (l.items[0].x > 300 || /^\d+\s*\/\s*\d+$/.test(l.tekst)) continue; // page numbers and the partner's address block
+        if (SECTIE_EINDE.test(l.tekst)) break;
+        if (l.items[0].x > 300 || /^\d+\s*\/\s*\d+$/.test(l.tekst) || isDatumRegel(l.tekst)) continue; // address block, page numbers, the signing date
         uitL.push(l.tekst);
       }
+      while (uitL.length && /:$/.test(uitL[uitL.length - 1])) uitL.pop(); // a sub-heading with nothing under it
       return uitL;
     };
-    const EINDE = /^(bevindingen|werkzaamheden|handtekening|gebruikte materialen|materialen|artikel|onderdelen|opmerkingen klant)/i;
-    // Materials used: the table under "Artikelnummer Omschrijving Aantal" (code, description, quantity)
+    // Materials used: the table under "Artikel(nummer) Omschrijving (Monteur) Aantal". A row has an article code and a
+    // quantity in the "Aantal" column; the table ends at the next section (work done, signature, footer).
     const materialen = [];
     const ka = vind(/^artikel(nummer|nr)?\b/i);
-    if (ka >= 0) for (const l of lijnen.slice(ka + 1)) {
-      if (/^(handtekening|totaal)/i.test(l.tekst) || l.items[0].x > 300) break;
-      const its = l.items.map(i => i.s).filter(Boolean);
-      const laatste = its[its.length - 1] || '';
-      if (its.length >= 2 && /^\d+([.,]\d+)?$/.test(laatste)) materialen.push({ code: its[0], omschrijving: its.slice(1, -1).join(' '), aantal: parseNum(laatste) });
-      else if (/^\S+\s+.+\s+\d+([.,]\d+)?$/.test(l.tekst)) { const m = l.tekst.match(/^(\S+)\s+(.+?)\s+(\d+(?:[.,]\d+)?)$/); materialen.push({ code: m[1], omschrijving: m[2], aantal: parseNum(m[3]) }); }
+    if (ka >= 0) {
+      const kop = lijnen[ka], qx = (kop.items.find(it => /^(aantal|qty)$/i.test(it.s)) || kop.items[kop.items.length - 1]).x;
+      for (const l of lijnen.slice(ka + 1)) {
+        if (SECTIE_EINDE.test(l.tekst) || /^totaal/i.test(l.tekst)) break;
+        const its = l.items.filter(i => i.s);
+        const laatste = its[its.length - 1];
+        if (its.length >= 2 && ARTIKELCODE.test(its[0].s) && /^\d+([.,]\d+)?$/.test(laatste.s) && laatste.x >= qx - 40)
+          materialen.push({ code: its[0].s, omschrijving: its.slice(1, -1).map(i => i.s).join(' '), aantal: parseNum(laatste.s) });
+        else if (its.length === 1) { const m = its[0].s.match(/^(\S+)\s+(.+?)\s+(\d+(?:[.,]\d+)?)$/); if (m && ARTIKELCODE.test(m[1])) materialen.push({ code: m[1], omschrijving: m[2], aantal: parseNum(m[3]) }); }
+        // other lines (e.g. the labour line of the older format) are skipped
+      }
     }
-    const r = {
-      velden: { serviceorder: veld('Serviceorder:'), machine: veld('Machine:'), serienummer: veld('Serienummer:'), bezocht: veld('Bezocht op:'),
-        starttijd: veld('Starttijd:'), werktijd: veld('Werktijd:'), monteur: veld('Monteur:'), aanleiding: veld('Aanleiding:'), referentie: veld('Uw referentie:') },
-      bevindingen: sectie(/^bevindingen:?$/i, EINDE),
-      werkzaamheden: sectie(/^werkzaamheden:?$/i, EINDE),
-      materialen,
-    };
+    const velden = Object.fromEntries(Object.keys(RAPPORT_LABELS).map(k => [k, veld(k)]));
+    // Older format: "Configuratie: Corob | BP D410-32 | S0B2045" = brand, machine, serial number
+    const conf = lijnen.find(l => /^configuratie:?$/i.test(l.items[0]?.s || ''));
+    if (conf) {
+      const delen = conf.items.slice(1).map(i => i.s).filter(Boolean);
+      const sn = delen.length > 1 && /^(?=.*\d)[A-Z0-9-]{5,}$/i.test(delen[delen.length - 1]) ? delen.pop() : '';
+      velden.machine ||= delen.join(' ');
+      velden.serienummer ||= sn;
+    }
+    // Older format: the labour line under the table holds start, end and hours ("400.Onderh16-04 09:0016-04 15:306,50")
+    // and, glued to the description, the technician ("Onderhoud werkzaamhedenJeroen Roubos")
+    if (ka >= 0) for (const l of lijnen.slice(ka + 1, ka + 6)) {
+      const t = l.items[0]?.s || '', m = t.match(/(\d{2}-\d{2}) (\d{2}:\d{2})(\d{2}-\d{2}) (\d{2}:\d{2})(\d+[.,]\d{2})$/);
+      if (!m) continue;
+      velden.starttijd ||= m[2];
+      velden.werktijd ||= `${m[5].replace('.', ',')} u.`;
+      const mt = l.items.slice(1).map(i => i.s).join(' ').match(/[a-z]([A-ZÀ-Ý][\wÀ-ÿ'-]+(?: [A-ZÀ-Ý][\wÀ-ÿ'-]+)+)$/);
+      if (mt) velden.monteur ||= mt[1];
+      break;
+    }
+    const r = { velden, bevindingen: sectie(/^bevindingen:?$/i), werkzaamheden: sectie(/^werkzaamheden:?$/i), materialen };
     return r.bevindingen.length || r.werkzaamheden.length || materialen.length || Object.values(r.velden).some(Boolean) ? r : null;
+  }
+
+  // The partner's cost list as PDF (older format): "Item Description Date Qty Amount", then the lines, then the total
+  async function leesKostenPdf(data) {
+    const lijnen = (await pdfLijnen(data)).flat();
+    const ki = lijnen.findIndex(l => l.items.some(i => /^(item|artikel)$/i.test(i.s)) && l.items.some(i => /^(amount|bedrag)$/i.test(i.s)));
+    if (ki < 0) return null;
+    const kolommen = lijnen[ki].items.map(i => ({ x: i.x, naam: sl(i.s) }));
+    const kolom = x => kolommen.reduce((a, b) => Math.abs(b.x - x) < Math.abs(a.x - x) ? b : a).naam;
+    const naast = re => { for (const l of lijnen.slice(0, ki)) { const i = l.items.findIndex(it => re.test(it.s)); if (i >= 0 && l.items[i + 1]) return l.items[i + 1].s; } return ''; };
+    const uit = { order: naast(/^order$/i), naam: naast(/^(name|naam)$/i), datum: datumIso(naast(/^(date|datum)$/i)), regels: [], totaal: null };
+    for (const l of lijnen.slice(ki + 1)) {
+      const its = l.items.filter(i => i.s);
+      if (its.length === 1 && /^\d[\d.]*,\d{2}$|^\d+(\.\d{2})?$/.test(its[0].s) && ['amount', 'bedrag'].includes(kolom(its[0].x))) { uit.totaal = parseNum(its[0].s); break; }
+      if (its.length < 3) { if (uit.regels.length) break; continue; }
+      const r = {};
+      for (const it of its) r[kolom(it.x)] = (r[kolom(it.x)] ? r[kolom(it.x)] + ' ' : '') + it.s;
+      uit.regels.push({ code: r.item || r.artikel || '', omschrijving: r.description || r.omschrijving || '', datum: datumIso(r.date || r.datum || ''), aantal: parseNum(r.qty || r.aantal || 1), bedrag: (r.amount ?? r.bedrag) != null ? parseNum(r.amount ?? r.bedrag) : null, bron: 'kostenlijst' });
+    }
+    if (uit.totaal == null && uit.regels.length) uit.totaal = round2(uit.regels.reduce((s, l) => s + (l.bedrag || 0), 0));
+    return uit.regels.length ? uit : null;
   }
 
   /* ---------- Kosten: de kostenlijst van de partner gaat voor op de onderdelenlijst ---------- */
@@ -236,6 +309,11 @@ const Extern = (() => {
       try { kosten = await leesKosten(d.data); } catch (e) { console.warn('Kostenlijst', e); }
       if (kosten) break;
     }
+    // Older format: the cost list is a PDF ("Item Description Date Qty Amount")
+    if (!kosten) for (const d of docs.filter(d => /\.pdf$/i.test(d.naam))) {
+      try { kosten = await leesKostenPdf(d.data); } catch (e) { console.warn('Kostenlijst (PDF)', e); }
+      if (kosten) break;
+    }
     const nummer = docs.map(d => (d.naam.match(/^(\d{5,})\b/) || [])[1]).find(Boolean) || '';
     // The service report: the PDF named after the werkbon number (else the first PDF)
     let rapport = null;
@@ -243,7 +321,9 @@ const Extern = (() => {
       try { rapport = await leesRapport(d.data); } catch (e) { console.warn('Servicerapport', e); }
       if (rapport) break;
     }
-    const naamUitOnderwerp = (onderwerp.match(/^(?:bezoek|interventie|servicebezoek|service|onderhoud|werkbon|terugkoppeling)\s+(.+?)\s+\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}/i) || [])[1] || '';
+    // "Bezoek Klant X 07-12-2026", or just "Klant X 16 apr"
+    const naamUitOnderwerp = (onderwerp.match(/^(?:bezoek|interventie|servicebezoek|service|onderhoud|werkbon|terugkoppeling)\s+(.+?)\s+\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}/i) || [])[1]
+      || onderwerp.replace(/\s+\d{1,2}([-/.]\d{1,2}([-/.]\d{2,4})?|\s+[a-z]{3,9}\.?(\s+\d{2,4})?)\s*$/i, '').trim();
     // The machine from the serial number in the report (the same dispenser in BOSS)
     const sn = rapport?.velden.serienummer || '';
     const machine = sn ? App.machines.find(m => m.serienummer && Driver.zelfdeSerie(m.serienummer, sn)) || null : null;
@@ -335,7 +415,7 @@ const Extern = (() => {
       if (!v('klantId').value) { toast('Kies de klant'); v('klantId').focus(); return; }
       const x = { id: uid(), partner: v('partner').value.trim() || 'Extern', klantId: v('klantId').value, machineId: v('machineId').value || null, datum: v('datum').value || today(),
         nummer: v('nummer').value.trim(), order: v('order').value.trim(),
-        regels: p.regels || [], totaal: p.totaal ?? null, rapport: p.rapport || null, rapportGelezen: true, onderwerp: p.info.onderwerp || '', van: p.info.van || '', ontvangen: p.info.datum || null,
+        regels: p.regels || [], totaal: p.totaal ?? null, rapport: p.rapport || null, rapportGelezen: true, rapportVersie: RAPPORT_VERSIE, onderwerp: p.info.onderwerp || '', van: p.info.van || '', ontvangen: p.info.datum || null,
         door: ikBen(), aangemaakt: new Date().toISOString() };
       await Store.put('extern', x);
       await bewaarDocumenten(x, p);
@@ -404,13 +484,24 @@ const Extern = (() => {
     if (!x) { setView('<div class="empty">Externe werkbon niet gevonden. <a href="#/werkbonnen">Terug</a></div>'); return; }
     const k = klantById(x.klantId), docs = await documenten(x.id);
     // Read in before the service report was read: read it now from the stored PDF (once)
-    if (!x.rapportGelezen) {
-      for (const d of docs.filter(d => /pdf/i.test(d.ext) && d.blob)) {
-        try { x.rapport = await leesRapport(new Uint8Array(await d.blob.arrayBuffer())); } catch { x.rapport = null; }
-        if (x.rapport) break;
+    // (also when it was read with an older version of the reader: then it is read again, once)
+    if ((x.rapportVersie || 0) < RAPPORT_VERSIE) {
+      const pdfs = docs.filter(d => /pdf/i.test(d.ext) && d.blob);
+      let rapport = null;
+      for (const d of pdfs) {
+        try { rapport = await leesRapport(new Uint8Array(await d.blob.arrayBuffer())); } catch { rapport = null; }
+        if (rapport) break;
       }
-      if (x.rapport && !(x.regels || []).length && x.rapport.materialen?.length) x.regels = x.rapport.materialen.map(mt => ({ ...mt, datum: '', bedrag: null, bron: 'servicerapport' }));
-      x.rapportGelezen = true;
+      x.rapport = rapport;
+      // Lines from a real cost list stay; lines taken from the report (or none) are made again
+      if (!(x.regels || []).some(l => l.bron === 'kostenlijst' || l.bron === 'onderdelenlijst' || (l.bron == null && l.bedrag != null))) {
+        let k = null;
+        for (const d of pdfs) { try { k = await leesKostenPdf(new Uint8Array(await d.blob.arrayBuffer())); } catch { k = null; } if (k) break; }
+        if (k) { x.regels = k.regels; x.totaal = k.totaal; x.order ||= k.order || ''; }
+        else { x.regels = (rapport?.materialen || []).map(mt => ({ ...mt, datum: '', bedrag: null, bron: 'servicerapport' })); x.totaal = null; }
+      }
+      if (rapport?.velden?.serviceorder && !x.nummer) x.nummer = rapport.velden.serviceorder.split('/')[0].trim();
+      x.rapportGelezen = true; x.rapportVersie = RAPPORT_VERSIE;
       await Store.put('extern', x); await laad();
     }
     const gekoppeld = Tijdlijn.vanKlant(x.klantId).filter(i => i.externId === x.id);
@@ -523,5 +614,5 @@ const Extern = (() => {
     view(x.id);
   }
 
-  return { totaal, samenvatting, kostenRegels, onderdeelVan, sleepKader, pdfLijnen, leesRapport, laad, alle, vanKlant, vanMachine, documenten, titel, item, view, importeer, kies, dropZone, herken, leesKosten };
+  return { totaal, samenvatting, kostenRegels, onderdeelVan, sleepKader, pdfLijnen, leesRapport, leesKostenPdf, laad, alle, vanKlant, vanMachine, documenten, titel, item, view, importeer, kies, dropZone, herken, leesKosten };
 })();
