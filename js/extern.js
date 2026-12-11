@@ -43,21 +43,37 @@ const Extern = (() => {
     const rijen = new Map();
     for (const [ref, c] of wbk.cellen) { const r = +ref.replace(/^[A-Z]+/, ''), k = ref.replace(/\d+$/, ''); (rijen.get(r) || rijen.set(r, {}).get(r))[k] = c.waarde; }
     const nrs = [...rijen.keys()].sort((a, b) => a - b), uit = { regels: [] };
+    // Two layouts: "Item | Description | Date | Qty | Amount" from column A, or (older) "Artikel | Omschrijving" from
+    // column B with an empty column A ("0"), quantity in D and amount in E without a heading. The columns come from
+    // the heading row; quantity and amount without a heading are D and E.
+    const kol = { code: 'A', oms: 'B', datum: 'C', aantal: 'D', bedrag: 'E' };
+    const leeg = v => v == null || String(v).trim() === '';
     let inRegels = false;
     for (const r of nrs) {
       const c = rijen.get(r), a = sl(c.A);
       if (!inRegels) {
-        if (a === 'order' || /^orderdetails/.test(a)) uit.order ||= String(c.B ?? String(c.A).replace(/\D+/g, '')).trim();
+        const kop = Object.entries(c).find(([, v]) => ['item', 'artikel', 'artikelnummer', 'code'].includes(sl(v)));
+        if (kop) {
+          kol.code = kop[0];
+          const naar = { oms: ['description', 'omschrijving'], datum: ['date', 'datum'], aantal: ['qty', 'aantal', 'quantity'], bedrag: ['amount', 'bedrag', 'prijs', 'price', 'total'] };
+          const letters = Object.keys(c).sort((x, y) => Xlsx.kolomNr(x + '1') - Xlsx.kolomNr(y + '1'));
+          for (const [veld, namen] of Object.entries(naar)) { const h = Object.entries(c).find(([, v]) => namen.includes(sl(v))); if (h) kol[veld] = h[0]; }
+          if (!Object.values(c).some(v => ['description', 'omschrijving'].includes(sl(v)))) kol.oms = letters[letters.indexOf(kop[0]) + 1] || kol.oms;
+          if (!Object.values(c).some(v => ['date', 'datum'].includes(sl(v))) && kol.code !== 'A') kol.datum = null; // the short layout has no date
+          inRegels = true;
+        } else if (a === 'order' || /^orderdetails/.test(a)) uit.order ||= String(c.B ?? String(c.A).replace(/\D+/g, '')).trim();
+        else if (/^order\s*:?\s*\d/i.test(String(c.A ?? '').trim())) uit.order ||= String(c.A).match(/\d+/)[0]; // "Order: 42217707 253-Boss Paints N.V."
         else if (a === 'date' || a === 'datum') uit.datum = datumIso(c.B);
         else if (a === 'name' || a === 'naam') uit.naam = String(c.B ?? '').trim();
-        else if (a === 'item' || a === 'artikel') inRegels = true;
         continue;
       }
-      if (a === 'total' || a === 'totaal') { uit.totaal = parseNum(c.E ?? c.D); break; }
-      if (!c.A && !c.B) continue;
+      if (a === 'total' || a === 'totaal' || sl(c[kol.code]) === 'total' || sl(c[kol.code]) === 'totaal') { uit.totaal = parseNum(c[kol.bedrag] ?? c.E ?? c.D); break; }
+      // A row with only an amount (no code, no description): the total
+      if (leeg(c[kol.code]) && leeg(c[kol.oms])) { if (!leeg(c[kol.bedrag]) && uit.regels.length) { uit.totaal = parseNum(c[kol.bedrag]); break; } continue; }
       // (an empty amount stays null: then the parts list may fill it in; 0 is a real amount, e.g. under contract)
-      uit.regels.push({ code: String(c.A ?? ''), omschrijving: String(c.B ?? ''), datum: datumIso(c.C), aantal: parseNum(c.D), bedrag: c.E == null || String(c.E).trim() === '' ? null : parseNum(c.E), bron: 'kostenlijst' });
+      uit.regels.push({ code: String(c[kol.code] ?? ''), omschrijving: String(c[kol.oms] ?? ''), datum: kol.datum ? datumIso(c[kol.datum]) : '', aantal: parseNum(c[kol.aantal]), bedrag: leeg(c[kol.bedrag]) ? null : round2(parseNum(c[kol.bedrag])), bron: 'kostenlijst' });
     }
+    if (uit.totaal != null) uit.totaal = round2(uit.totaal);
     if (uit.totaal == null && uit.regels.length) uit.totaal = round2(uit.regels.reduce((s, l) => s + (l.bedrag || 0), 0));
     return uit.regels.length || uit.order ? uit : null;
   }
@@ -184,7 +200,7 @@ const Extern = (() => {
   // Where a section of the report ends: the next section, the signature or the partner's footer
   const SECTIE_EINDE = /^(bevindingen|werkzaamheden|probleem:|diagnose:|oplossing:|opmerkingen:|handtekening|gebruikte materialen|materialen\b|artikel(nummer|nr)?\b|onderdelen\b|opmerkingen klant|getekend door|niet ondertekend|reden niet ondertekend|signature|eskens\b|p\.o\. box|\[)/i;
   // Raise when the reader changes: external werkbonnen read with an older version are read again when opened
-  const RAPPORT_VERSIE = 4;
+  const RAPPORT_VERSIE = 5;
   const ARTIKELCODE =/^(?=.*\d)[A-Z0-9][A-Z0-9./_-]{3,}$/i;
   const isDatumRegel = s => /^\d{1,2}[\s./-]+(\d{1,2}|[a-z]{3,9})[\s./-]+\d{2,4}$/i.test(s.trim());
 
