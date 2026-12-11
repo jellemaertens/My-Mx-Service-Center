@@ -717,12 +717,21 @@ async function boot() {
   await Driver.bewaarBestaande();
   await route();
   if (!ikBen()) openAanmelden(() => route());
-  MapSync.sync();
-  Klantinfo.syncTick();
+  await dubbelsOpruimen();
+  MapSync.sync().then(() => dubbelsOpruimen()).finally(() => Klantinfo.syncTick());
+}
+
+// Customers made twice (from the Excel file before the shared customers were in): merge them into the existing customer
+async function dubbelsOpruimen() {
+  const n = await Klantinfo.voegDubbelsSamen().catch(e => { console.warn('Dubbele klanten', e); return 0; });
+  if (!n) return;
+  toast(`${n} dubbele ${n === 1 ? 'klant' : 'klanten'} samengevoegd`);
+  if (!App.wb && !$('#modal-root').children.length) await route();
 }
 
 // Changes from colleagues came in through the shared folders: show them, unless the user is busy
 MapSync.onChange = async () => {
+  await dubbelsOpruimen();
   await loadCache();
   const bezig = App.wb || $('#modal-root').children.length || document.activeElement?.matches('input, textarea, select');
   if (bezig) return;

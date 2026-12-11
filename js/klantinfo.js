@@ -294,7 +294,7 @@ const Klantinfo = (() => {
         if (wijz.length) items.push({ k, wijzigingen: wijz });
       }
       for (const k of naarBoss) await Store.put('klanten', k);
-      const nieuweKlanten = klantIds ? 0 : await nieuweUitExcel(c, kol, basis);
+      const nieuweKlanten = klantIds || !magNieuweKlanten() ? 0 : await nieuweUitExcel(c, kol, basis);
       let naarExcel = 0;
       if (items.length) {
         try {
@@ -325,6 +325,70 @@ const Klantinfo = (() => {
   // with the same name, or with the same customer number that has no row of its own (link that one by hand in Klant info).
   // The id comes from the row, so two devices create the same customer; a customer that was created once is never
   // created again on this device (deleting it in BOSS stays deleted). Not written to the old apps (only when used there).
+  // Only when this device has all customers. Right after installing (or before the shared machines folder has been
+  // read) the list is still empty or incomplete: then every row would become a copy of an existing customer.
+  function magNieuweKlanten() {
+    if (!App.klanten.length) return false;
+    const s = MapSync.state;
+    if (s.handles.machines && !(s.laatst && s.toegang.machines && !s.fout.machines)) return false;
+    return true;
+  }
+
+  // Customers made from an Excel row (id "ki-…") while this device did not have the shared customers yet are copies of
+  // an existing customer. They are merged into that customer: it takes over the link to the Excel row and to the
+  // Werkbonnen-app and the fields it lacks; the machines, werkbonnen, incidents and external werkbonnen of the copy
+  // move to it; the copy is removed (also in the shared folder, so the other devices remove it too).
+  // Only an unambiguous match counts: the same name (and the same customer number when both have one), or else the
+  // same customer number and the same name without a machine tag ("Colora Ninove" ↔ "Colora Ninove M1"), with
+  // exactly one customer that fits.
+  const zonderTag = s => sleutel(String(s ?? '').replace(/\s+[MW]\d+\b.*$/i, ''));
+  async function voegDubbelsSamen() {
+    const klanten = await DB.getAll('klanten');
+    const isKopie = k => k.bron === 'klantenbestand' && String(k.id).startsWith('ki-');
+    const echte = klanten.filter(k => !isKopie(k));
+    const paren = [];
+    for (const kopie of klanten.filter(isKopie)) {
+      const nr = sleutel(kopie.nummer);
+      let kand = echte.filter(o => sleutel(o.naam) === sleutel(kopie.naam) && (!nr || !sleutel(o.nummer) || sleutel(o.nummer) === nr));
+      if (!kand.length && nr) kand = echte.filter(o => sleutel(o.nummer) === nr && zonderTag(o.naam) === zonderTag(kopie.naam));
+      if (kand.length === 1) paren.push([kopie, kand[0]]);
+    }
+    if (!paren.length) return 0;
+    const naar = new Map(paren.map(([kopie, echt]) => [kopie.id, echt.id]));
+    await Store.stilletjes(async () => {
+      const bijgewerkt = [];
+      for (const [kopie, echt] of paren) {
+        let anders = false;
+        for (const [v, w] of Object.entries(kopie)) {
+          if (['id', '_t', 'bron', 'aangemaakt', 'uit', 'hierT', 'appGewijzigd'].includes(v) || w == null || w === '') continue;
+          if (v === 'werkbonAppId' && (w === echt.id || echt.werkbonAppId)) continue;
+          if (echt[v] == null || echt[v] === '') { echt[v] = w; anders = true; }
+        }
+        if (anders) bijgewerkt.push(echt);
+      }
+      if (bijgewerkt.length) await Store.bulkPut('klanten', bijgewerkt);
+      for (const store of ['machines', 'werkbonnen', 'incidenten', 'extern']) {
+        const recs = (await DB.getAll(store)).filter(r => naar.has(r.klantId));
+        for (const r of recs) r.klantId = naar.get(r.klantId);
+        if (recs.length) await Store.bulkPut(store, recs);
+      }
+      for (const [kopie] of paren) await Store.del('klanten', kopie.id);
+    });
+    // This device's Excel sync base and its list of customers made from Excel now point to the existing customer
+    const basis = await DB.get('sync', BASIS_ID).catch(() => null);
+    if (basis) {
+      for (const [van, nr] of naar) if (basis.klanten?.[van]) { basis.klanten[nr] ||= basis.klanten[van]; delete basis.klanten[van]; }
+      for (const [site, id] of Object.entries(basis.aangemaakt || {})) if (naar.has(id)) basis.aangemaakt[site] = naar.get(id);
+      await DB.put('sync', basis);
+    }
+    if ((App.settings.recenteKlanten || []).some(id => naar.has(id))) {
+      App.settings.recenteKlanten = [...new Set(App.settings.recenteKlanten.map(id => naar.get(id) || id))];
+      await saveSettings();
+    }
+    await loadCache();
+    return paren.length;
+  }
+
   async function nieuweUitExcel(c, kol, basis) {
     const zoek = re => c.kop.find(x => re.test(x.naam));
     const kStatus = zoek(/^status$/i), kType = zoek(/^type pos/i), kZelf = zoek(/^zelfstandige/i);
@@ -462,5 +526,5 @@ const Klantinfo = (() => {
       <div class="acts">${handle ? '<button type="button" class="btn small" data-ki-inst-kies>Ander bestand</button><button type="button" class="btn small danger" data-ki-inst-los>Ontkoppelen</button>' : '<button type="button" class="btn small primary" data-ki-inst-kies>Bestand kiezen</button>'}</div></div>`;
   }
 
-  return { laad, kies, ontkoppel, zetHandle, html, bind, instellingen, lees, schrijf, zoekRij, syncKlanten, syncTick, gekoppeld, overzicht, SYNC_VELDEN, get handle() { return handle; }, get syncFout() { return syncFout; } };
+  return { laad, kies, ontkoppel, zetHandle, html, bind, instellingen, lees, schrijf, zoekRij, syncKlanten, syncTick, voegDubbelsSamen, gekoppeld, overzicht, SYNC_VELDEN, get handle() { return handle; }, get syncFout() { return syncFout; } };
 })();
