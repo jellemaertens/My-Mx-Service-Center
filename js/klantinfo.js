@@ -183,12 +183,11 @@ const Klantinfo = (() => {
         if (ouder.length && !bewerk) wissel =`<button type="button" class="link small" data-ki-jaren>${alleJaren ? 'Enkel de laatste 4 jaar tonen' : `Oudere jaren tonen (${jaarVan(ouder[0])}–${jaarVan(ouder[ouder.length - 1])})`}</button>`;
         if (!bewerk) return `<section class="card"><h2>Onderhouden ${wissel}</h2><div class="ki-jaren">${velden.map(kk => { const v = waarde(kk); const j = jaarVan(kk); return `<div class="ki-jaar${v ? '' : ' leeg'}${j === jaar ? ' nu' : ''}"><b>${esc(j)}</b><span>${v ? esc(v) : '–'}</span></div>`; }).join('')}</div></section>`;
       }
-      // MY-MX: also the PC login from the worksheet "Login PC" (only the filled-in fields; read only, a password is
-      // hidden until you click it)
+      // MY-MX: also the PC login from the worksheet "Login PC" (only the filled-in fields; read only; PIN and password
+      // are hidden until you click them)
       const lg = g === 'MY-MX' ? loginVan(c, r, k) : null;
-      const loginHtml = lg ? lg.velden.map(x => /wachtwoord|paswoord|password/i.test(x.naam)
-        ? `<div class="ki-veld"><dt>${esc(x.naam)} <span class="muted">(Login PC)</span></dt><dd><button type="button" class="link ki-geheim" data-ki-geheim="${esc(x.waarde)}" title="Klik om te tonen">••••••••</button></dd></div>`
-        : `<div class="ki-veld"><dt>${esc(x.naam)} <span class="muted">(Login PC)</span></dt><dd>${esc(x.waarde)}</dd></div>`).join('') : '';
+      const loginHtml = lg ? lg.velden.map(x =>
+        `<div class="ki-veld"><dt>${esc(x.naam)} <span class="muted">(Login PC)</span></dt><dd><button type="button" class="link ki-geheim" data-ki-geheim="${esc(x.waarde)}" title="Klik om te tonen">••••••••</button></dd></div>`).join('') : '';
       return `<section class="card"><h2>${esc(g)}${wissel ? ' ' + wissel : ''}</h2><dl class="ki-grid">${velden.map(veld).join('')}${loginHtml}</dl></section>`;
     };
     return `<div class="row ki-balk">
