@@ -82,9 +82,9 @@ const Tijdlijn = (() => {
         uit.push({ datum: String(l.datum).slice(0, 10), sort: l.datum, soort: 'staat', icoon: '📋', titel: 'Conditie machine',
           label: 'Staat', machine: mNaam(id), door: l.door, waarden: l.waarden, ...verberg(`log:${l.id}`) });
       }
-      // Piston replacements logged by the dispenser itself (Driverdatabase)
-      const d = Driver.vanMachine(m);
-      for (const [t, ch, notitie, door, type] of d?.vervangingen || []) {
+      // Piston replacements logged by the dispenser itself (Driverdatabase): kept on the machine, so they are shown
+      // without the Insights having to be loaded or scanned first
+      for (const [t, ch, notitie, door, type] of Driver.vervangingen(m)) {
         const iso = new Date(t).toISOString();
         uit.push({ datum: iso.slice(0, 10), sort: iso, soort: 'driver', icoon: '⚙️', titel: `${type === 142 ? 'Piston & tube' : 'Piston'} vervangen · kanaal ${ch}`,
           label: 'Driverdatabase', tekst: notitie, machine: mNaam(id), door, ...verberg(`driver:${t}:${ch}`) });

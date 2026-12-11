@@ -24,12 +24,44 @@ const Driver = (() => {
   }
   const kandidaten = d => App.machines.filter(m => soortVan(m) === 'dispenser' && m.serienummer && zelfdeSerie(m.serienummer, d.serial));
 
+  // Piston (& tube) replacements logged by the dispenser ([time, channel, note, by whom, type]) are kept on the
+  // machine itself (m.driverVervangingen). So they stay on the timeline without a new scan, colleagues get them through
+  // the shared machines folder, and a later scan only adds the ones that are not there yet (same time, channel and type).
+  const vervSleutel = v => `${v[0]}|${v[1]}|${v[4] ?? ''}`;
+  function voegSamen(oud, nieuw) {
+    const gezien = new Set((oud || []).map(vervSleutel));
+    const erbij = [];
+    for (const v of nieuw || []) { const s = vervSleutel(v); if (!gezien.has(s)) { gezien.add(s); erbij.push(v); } }
+    return erbij.length ? [...(oud || []), ...erbij] : null;
+  }
+  // Add the replacements read in for linked dispensers to their machine (only new ones; call inside Store.stilletjes)
+  async function bewaarVervangingen(maps = null) {
+    let n = 0;
+    for (const m of App.machines) {
+      if (!m.driverMap || (maps && !maps.has(m.driverMap))) continue;
+      const samen = voegSamen(m.driverVervangingen, perMap.get(m.driverMap)?.vervangingen);
+      if (!samen) continue;
+      m.driverVervangingen = samen;
+      await Store.put('machines', m);
+      n++;
+    }
+    return n;
+  }
+  // At start-up: replacements already read in earlier (before they were kept on the machine) are kept now too
+  async function bewaarBestaande() {
+    const n = await Store.stilletjes(() => bewaarVervangingen());
+    if (n) await loadCache();
+  }
+  // All replacements of a dispenser: the ones kept on the machine plus any in the latest scan, without doubles
+  const vervangingen = m => voegSamen(m?.driverVervangingen, vanMachine(m)?.vervangingen) || m?.driverVervangingen || vanMachine(m)?.vervangingen || [];
+
   // New health from the tool: keep it, and link folders to dispensers with the same serial number
   async function ontvang(data, periode) {
     const nu = new Date().toISOString();
-    await DB.bulkPut('driverdata', data.map(d => ({ ...d, id: d.map, periode, ontvangen: nu })));
+    // Replacements from earlier scans stay (a scan over a shorter period or of fewer backups drops none)
+    await DB.bulkPut('driverdata', data.map(d => { const oud = perMap.get(d.map)?.vervangingen; return { ...d, vervangingen: voegSamen(oud, d.vervangingen) || oud || d.vervangingen || [], id: d.map, periode, ontvangen: nu }; }));
     await laad();
-    let gekoppeld = 0;
+    let gekoppeld = 0, bewaard = 0;
     await Store.stilletjes(async () => {
       for (const d of data) {
         if (machineVanMap(d.map)) continue;
@@ -39,15 +71,20 @@ const Driver = (() => {
         await Store.put('machines', k[0]);
         gekoppeld++;
       }
+      bewaard = await bewaarVervangingen(new Set(data.map(d => d.map)));
     });
-    if (gekoppeld) await loadCache();
+    if (gekoppeld || bewaard) await loadCache();
     return gekoppeld;
   }
 
   async function koppel(m, map) {
     await Store.stilletjes(async () => {
       for (const ander of App.machines.filter(x => x.driverMap === map && x.id !== m.id)) { delete ander.driverMap; await Store.put('machines', ander); }
-      if (map) m.driverMap = map; else delete m.driverMap;
+      if (map) {
+        m.driverMap = map;
+        const samen = voegSamen(m.driverVervangingen, perMap.get(map)?.vervangingen);
+        if (samen) m.driverVervangingen = samen;
+      } else delete m.driverMap;
       await Store.put('machines', m);
     });
     await loadCache();
@@ -296,5 +333,5 @@ const Driver = (() => {
     const kn = kort(klant.naam);
     return alle().filter(d => !machineVanMap(d.map) && kn && kort(d.map) === kn);
   }
-  return { laad, alle, vanMachine, rood, oranje, nl, nlPeriode, punten, cijfers, backupOud, foutMeldingen, alleFoutMeldingen, ongelezen, markeerGelezen, gelezenTerug, gelezenVerborgen, foutChip, foutDagen, fMuur, kaart, bindKaart, werkbonBlok, bevindingenTekst, chip, viewDispensers, embed, koppel, voorstellen, machineVanMap, ontvang, zelfdeSerie };
+  return { laad, alle, vanMachine, vervangingen, bewaarBestaande, rood, oranje, nl, nlPeriode, punten, cijfers, backupOud, foutMeldingen, alleFoutMeldingen, ongelezen, markeerGelezen, gelezenTerug, gelezenVerborgen, foutChip, foutDagen, fMuur, kaart, bindKaart, werkbonBlok, bevindingenTekst, chip, viewDispensers, embed, koppel, voorstellen, machineVanMap, ontvang, zelfdeSerie };
 })();

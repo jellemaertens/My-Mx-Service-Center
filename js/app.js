@@ -714,6 +714,7 @@ async function boot() {
   Klanten.initZoek();
   await MapSync.laad();
   await Klantinfo.laad();
+  await Driver.bewaarBestaande();
   await route();
   if (!ikBen()) openAanmelden(() => route());
   MapSync.sync();
