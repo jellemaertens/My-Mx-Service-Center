@@ -385,8 +385,8 @@ button.stat[data-kpi]:hover{filter:brightness(1.15)}
 .ki-groepen{columns:2 400px; column-gap:12px}
 .ki-groepen > .card{break-inside:avoid; display:block; width:100%; margin-bottom:12px; padding:12px 16px}
 .ki-groepen > .card > h2{font-size:1rem; margin-bottom:8px}
-/* Two columns that each stack their own cards: left Contact, MY-MX, Onderhouden; right the map with the shop's
-   location, Vervangingen, Contract */
+/* Two columns that each stack their own cards: left Contact, MY-MX, Vervangingen; right the map with the shop's
+   location, Onderhouden, Contract */
 .ki-top{display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px; align-items:start; margin-bottom:12px}
 .ki-top .ki-kolom{columns:1}
 .ki-top .ki-kolom > .card:last-child{margin-bottom:0}
