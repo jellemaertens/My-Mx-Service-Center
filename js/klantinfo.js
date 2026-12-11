@@ -197,14 +197,14 @@ const Klantinfo = (() => {
     const kaart = `<section class="card ki-kaart"><h2>Locatie${adres ? ` <a class="link small" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(adres)}" target="_blank" rel="noopener">Openen in Google Maps ↗</a>` : ''}</h2>
       ${adres ? `<iframe title="Kaart: ${esc(adres)}" src="https://maps.google.com/maps?q=${encodeURIComponent(adres)}&z=15&hl=nl&output=embed" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe><p class="small muted">${esc(adres)}</p>`
         : '<div class="empty small">Geen adres bekend voor deze klant.</div>'}</section>`;
-    // Top: Contact and Onderhouden on the left, the map on the right; the other cards below
-    const boven = volgorde.filter(g => g === 'Contact' || g === 'Onderhouden'), onder = volgorde.filter(g => !boven.includes(g));
+    // Two columns: left Contact, MY-MX and Onderhouden; right the map, then Vervangingen, Contract and the rest
+    const links = ['Contact', 'MY-MX', 'Onderhouden'].filter(g => volgorde.includes(g));
+    const rechts = ['Vervangingen', 'Contract', ...volgorde].filter((g, i, a) => volgorde.includes(g) && !links.includes(g) && a.indexOf(g) === i);
     return `<div class="row ki-balk">
         ${bewerk ? '<span class="muted small">Pas de velden aan en klik op Bewaren: enkel de gewijzigde cellen worden in het Excel-bestand geschreven.</span><span class="spacer"></span><button type="button" class="btn" data-ki-annuleer>Annuleren</button><button type="button" class="btn primary" data-ki-bewaar>Bewaren in Excel</button>'
           : `${ohKol ? `<button type="button" class="btn" data-ki-oh="${ohKol.letter}">✓ Onderhoud ${jaar} vandaag${ohNu ? ' (staat al op ' + esc(ohNu) + ')' : ''}</button>` : ''}<span class="spacer"></span><button type="button" class="btn primary" data-ki-bewerk>Bewerken</button>`}
       </div>
-      <div class="ki-top"><div class="ki-groepen ki-links">${boven.map(groep).join('')}</div>${kaart}</div>
-      ${onder.length ? `<div class="ki-groepen">${onder.map(groep).join('')}</div>` : ''}
+      <div class="ki-top"><div class="ki-groepen ki-kolom">${links.map(groep).join('')}</div><div class="ki-groepen ki-kolom">${kaart}${rechts.map(groep).join('')}</div></div>
       ${bron}
       ${(await DB.get('sync', 'klantinfo-vorige').catch(() => null)) ? '<p class="small muted"><button type="button" class="link" data-ki-herstel>Laatste wijziging ongedaan maken</button> (zet de versie van vóór de laatste keer bewaren terug)</p>' : ''}`;
   }
