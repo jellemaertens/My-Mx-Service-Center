@@ -40,7 +40,8 @@ const Klantinfo = (() => {
   async function lees() {
     const f = await handle.getFile();
     if (cache && cache.lm === f.lastModified && cache.size === f.size) return cache;
-    const wbk = await Xlsx.open(await f.arrayBuffer(), BLAD);
+    const buf = await f.arrayBuffer();
+    const wbk = await Xlsx.open(buf, BLAD);
     // Header row: the row with "Site" (within the first 10 rows)
     let kopRij = 0;
     for (let r = 1; r <= 10 && !kopRij; r++) for (const [ref, c] of wbk.cellen) if (+ref.replace(/^[A-Z]+/, '') === r && sleutel(c.waarde) === 'site') { kopRij = r; break; }
@@ -59,10 +60,57 @@ const Klantinfo = (() => {
     // Style of date cells per column (for a date typed in an empty cell)
     const datumKol = new Map();
     for (const [ref, c] of wbk.cellen) if (c.datum && +ref.replace(/^[A-Z]+/, '') > kopRij) { const l = ref.replace(/\d+$/, ''); if (!datumKol.has(l)) datumKol.set(l, c.s); }
-    cache = { lm: f.lastModified, size: f.size, naam: f.name, wbk, kop, kopRij, rijen, datumKol };
+    cache = { lm: f.lastModified, size: f.size, naam: f.name, wbk, kop, kopRij, rijen, datumKol, login: await leesLogin(buf, wbk.bladen) };
     return cache;
   }
   const cel = (c, letter, rij) => c.wbk.cellen.get(`${letter}${rij}`);
+
+  // Worksheet "Login PC('s)": per shop the PIN code and/or password of the PC (read only).
+  // Result: Map(name key → { winkel, velden: [{ naam, waarde }] }) with only the filled-in columns that have a heading.
+  async function leesLogin(buf, bladen) {
+    const login = new Map();
+    const naam = (bladen || []).find(n => /^login\s*pc/i.test(String(n).trim()));
+    if (!naam) return login;
+    try {
+      const w = await Xlsx.open(buf, naam);
+      const rijVan = ref => +ref.replace(/^[A-Z]+/, '');
+      let kopRij = 0;
+      for (let r = 1; r <= 10 && !kopRij; r++) for (const [ref, c] of w.cellen) if (rijVan(ref) === r && /^(winkel|site|klant)$/.test(sleutel(c.waarde))) { kopRij = r; break; }
+      if (!kopRij) return login;
+      const kop = [];
+      for (const [ref, c] of w.cellen) if (rijVan(ref) === kopRij && String(c.waarde).trim()) kop.push({ kol: Xlsx.kolomNr(ref), letter: ref.replace(/\d+$/, ''), naam: String(c.waarde).trim() });
+      kop.sort((a, b) => a.kol - b.kol);
+      const kW = kop.find(x => /^(winkel|site|klant)$/.test(sleutel(x.naam)));
+      for (let r = kopRij + 1; r <= w.maxRij; r++) {
+        const winkel = String(w.cellen.get(`${kW.letter}${r}`)?.waarde ?? '').trim();
+        if (!winkel) continue;
+        const velden = kop.filter(x => x !== kW).map(x => ({ naam: x.naam, waarde: String(w.cellen.get(`${x.letter}${r}`)?.waarde ?? '').trim() })).filter(x => x.waarde);
+        if (velden.length) login.set(sleutel(winkel), { winkel, velden });
+      }
+    } catch (e) { console.warn('Login PC', e); }
+    return login;
+  }
+  // The login of a customer: the same shop name as the Excel row or as the customer; else word by word, because the
+  // two worksheets write names differently ("Colora Brugge St-Kruis" ↔ "Colora Brugge I st-kruis M1",
+  // "Colora Charleroi" ↔ "Colora Gozée ( Charleroi)", "Sint Pieters Leeuw" ↔ "St-Pieters-Leeuw",
+  // "Gent St-Amandsb" ↔ "Gent I (…) st amandsberg"). Every word of the login name must be in the shop name
+  // (as the start of a word, or inside a longer word); with several fits the most specific counts, a tie gives none.
+  // ("M1"/"M2" count: "Colora Roeselare M2" in the login sheet is only for the row of machine M2)
+  const STOPWOORDEN = new Set(['de', 'den', 'het', 's', 'i', 'ii', 'iii', 'bv', 'bvba', 'nv']);
+  const woorden = s => norm(s).replace(/\b(sint|saint)\b/g, 'st').split(/[^a-z0-9]+/).filter(w => w && !STOPWOORDEN.has(w));
+  const woordPast = (w, s) => s === w || s.startsWith(w) || (w.length >= 4 && s.includes(w));
+  function loginVan(c, r, k) {
+    const namen = [r?.site, k.naam].filter(Boolean);
+    for (const n of namen) if (c.login.has(sleutel(n))) return c.login.get(sleutel(n));
+    for (const n of namen) {
+      const sw = woorden(n);
+      const passen = [...c.login.values()].map(l => ({ l, lw: woorden(l.winkel) })).filter(({ lw }) => lw.length && lw.every(w => sw.some(s => woordPast(w, s))));
+      const max = Math.max(0, ...passen.map(p => p.lw.length));
+      const beste = passen.filter(p => p.lw.length === max);
+      if (beste.length === 1) return beste[0].l;
+    }
+    return null;
+  }
 
   // The row of a customer: linked by hand (site name), else same customer number + name, else the name alone
   function zoekRij(c, k) {
@@ -135,7 +183,13 @@ const Klantinfo = (() => {
         if (ouder.length && !bewerk) wissel =`<button type="button" class="link small" data-ki-jaren>${alleJaren ? 'Enkel de laatste 4 jaar tonen' : `Oudere jaren tonen (${jaarVan(ouder[0])}–${jaarVan(ouder[ouder.length - 1])})`}</button>`;
         if (!bewerk) return `<section class="card"><h2>Onderhouden ${wissel}</h2><div class="ki-jaren">${velden.map(kk => { const v = waarde(kk); const j = jaarVan(kk); return `<div class="ki-jaar${v ? '' : ' leeg'}${j === jaar ? ' nu' : ''}"><b>${esc(j)}</b><span>${v ? esc(v) : '–'}</span></div>`; }).join('')}</div></section>`;
       }
-      return `<section class="card"><h2>${esc(g)}${wissel ? ' ' + wissel : ''}</h2><dl class="ki-grid">${velden.map(veld).join('')}</dl></section>`;
+      // MY-MX: also the PC login from the worksheet "Login PC" (only the filled-in fields; read only, a password is
+      // hidden until you click it)
+      const lg = g === 'MY-MX' ? loginVan(c, r, k) : null;
+      const loginHtml = lg ? lg.velden.map(x => /wachtwoord|paswoord|password/i.test(x.naam)
+        ? `<div class="ki-veld"><dt>${esc(x.naam)} <span class="muted">(Login PC)</span></dt><dd><button type="button" class="link ki-geheim" data-ki-geheim="${esc(x.waarde)}" title="Klik om te tonen">••••••••</button></dd></div>`
+        : `<div class="ki-veld"><dt>${esc(x.naam)} <span class="muted">(Login PC)</span></dt><dd>${esc(x.waarde)}</dd></div>`).join('') : '';
+      return `<section class="card"><h2>${esc(g)}${wissel ? ' ' + wissel : ''}</h2><dl class="ki-grid">${velden.map(veld).join('')}${loginHtml}</dl></section>`;
     };
     return `<div class="row ki-balk">
         ${bewerk ? '<span class="muted small">Pas de velden aan en klik op Bewaren: enkel de gewijzigde cellen worden in het Excel-bestand geschreven.</span><span class="spacer"></span><button type="button" class="btn" data-ki-annuleer>Annuleren</button><button type="button" class="btn primary" data-ki-bewaar>Bewaren in Excel</button>'
@@ -373,6 +427,11 @@ const Klantinfo = (() => {
       const wijz = [...root.querySelectorAll('[data-ki-veld]')].map(i => ({ letter: i.dataset.kiVeld, waarde: i.value.trim(), oud: i.defaultValue }))
         .filter(w => w.waarde !== w.oud.trim());
       opslaan(wijz, e.currentTarget);
+    });
+    for (const b of root.querySelectorAll('[data-ki-geheim]')) b.addEventListener('click', () => {
+      const toon = b.textContent.startsWith('•');
+      b.textContent = toon ? b.dataset.kiGeheim : '••••••••';
+      b.title = toon ? 'Klik om te verbergen' : 'Klik om te tonen';
     });
     root.querySelector('[data-ki-oh]')?.addEventListener('click', e => {
       const letter = e.currentTarget.dataset.kiOh, r = zoekRij(cache, k), oud = String(cel(cache, letter, r.rij)?.waarde ?? '');
