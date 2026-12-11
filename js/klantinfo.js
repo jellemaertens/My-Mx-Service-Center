@@ -190,11 +190,21 @@ const Klantinfo = (() => {
         `<div class="ki-veld"><dt>${esc(x.naam)} <span class="muted">(Login PC)</span></dt><dd><button type="button" class="link ki-geheim" data-ki-geheim="${esc(x.waarde)}" title="Klik om te tonen">••••••••</button></dd></div>`).join('') : '';
       return `<section class="card"><h2>${esc(g)}${wissel ? ' ' + wissel : ''}</h2><dl class="ki-grid">${velden.map(veld).join('')}${loginHtml}</dl></section>`;
     };
+    // Map with a pin on the shop's address (Adres, Postcode, Plaats of the Excel row; else the customer in BOSS)
+    const kolW = re => { const kk = c.kop.find(x => re.test(x.naam)); return kk ? waarde(kk).trim() : ''; };
+    const straat = kolW(/^adres$/i) || k.adres || '', pc = kolW(/^postcode$/i) || k.postcode || '', plaats = kolW(/^plaats$/i) || k.gemeente || '';
+    const adres = [straat, [pc, plaats].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+    const kaart = `<section class="card ki-kaart"><h2>Locatie${adres ? ` <a class="link small" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(adres)}" target="_blank" rel="noopener">Openen in Google Maps ↗</a>` : ''}</h2>
+      ${adres ? `<iframe title="Kaart: ${esc(adres)}" src="https://maps.google.com/maps?q=${encodeURIComponent(adres)}&z=15&hl=nl&output=embed" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe><p class="small muted">${esc(adres)}</p>`
+        : '<div class="empty small">Geen adres bekend voor deze klant.</div>'}</section>`;
+    // Top: Contact and Onderhouden on the left, the map on the right; the other cards below
+    const boven = volgorde.filter(g => g === 'Contact' || g === 'Onderhouden'), onder = volgorde.filter(g => !boven.includes(g));
     return `<div class="row ki-balk">
         ${bewerk ? '<span class="muted small">Pas de velden aan en klik op Bewaren: enkel de gewijzigde cellen worden in het Excel-bestand geschreven.</span><span class="spacer"></span><button type="button" class="btn" data-ki-annuleer>Annuleren</button><button type="button" class="btn primary" data-ki-bewaar>Bewaren in Excel</button>'
           : `${ohKol ? `<button type="button" class="btn" data-ki-oh="${ohKol.letter}">✓ Onderhoud ${jaar} vandaag${ohNu ? ' (staat al op ' + esc(ohNu) + ')' : ''}</button>` : ''}<span class="spacer"></span><button type="button" class="btn primary" data-ki-bewerk>Bewerken</button>`}
       </div>
-      <div class="ki-groepen">${volgorde.map(groep).join('')}</div>
+      <div class="ki-top"><div class="ki-groepen ki-links">${boven.map(groep).join('')}</div>${kaart}</div>
+      ${onder.length ? `<div class="ki-groepen">${onder.map(groep).join('')}</div>` : ''}
       ${bron}
       ${(await DB.get('sync', 'klantinfo-vorige').catch(() => null)) ? '<p class="small muted"><button type="button" class="link" data-ki-herstel>Laatste wijziging ongedaan maken</button> (zet de versie van vóór de laatste keer bewaren terug)</p>' : ''}`;
   }
