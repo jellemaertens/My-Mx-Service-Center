@@ -1,7 +1,7 @@
 // Offline werking: de app-bestanden worden bewaard op het toestel.
 // Netwerk eerst (zodat een nieuwe versie meteen geladen wordt), anders uit de cache.
-const CACHE = 'boss-service-v11';
-const FILES = ['./', 'index.html', 'manifest.webmanifest', 'css/app.css', 'icons/icon.svg', 'assets/boss-logo-wit.png',
+const CACHE = 'boss-service-v12';
+const FILES = ['./', 'index.html', 'manifest.webmanifest', 'css/app.css', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png','assets/boss-logo-wit.png',
   'js/util.js', 'js/db.js', 'js/sync.js', 'js/signature.js', 'js/fotos.js', 'js/print.js', 'js/import.js', 'js/werkbon.js', 'js/insights.js', 'js/mail.js', 'js/extern.js', 'js/tijdlijn.js', 'js/xlsx.js', 'js/klantinfo.js', 'js/opvolging.js', 'js/klanten.js', 'js/app.js', 'insights/insights.html'];
 
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });

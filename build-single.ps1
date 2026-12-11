@@ -8,6 +8,7 @@ $read = { param($p) [IO.File]::ReadAllText((Join-Path $root $p), $utf8) }
 
 $logo = 'data:image/png;base64,' + [Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $root 'assets\boss-logo-wit.png')))
 $icon = 'data:image/svg+xml;base64,' + [Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $root 'icons\icon.svg')))
+$icon192 = 'data:image/png;base64,' + [Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $root 'icons\icon-192.png')))
 
 $html = & $read 'index.html'
 $css = & $read 'css\app.css'
@@ -24,6 +25,7 @@ if (Test-Path $insights) { $scripts = @("<script>window.INSIGHTS_B64 = '" + [Con
 # Only literal replacements: the CSS and JavaScript contain "$" characters that a regex replacement would change
 $html = $html.Replace('<link rel="manifest" href="manifest.webmanifest">', '')
 $html = $html.Replace('href="icons/icon.svg"', "href=`"$icon`"")
+$html = $html.Replace('href="icons/icon-192.png"', "href=`"$icon192`"")
 $html = $html.Replace('<link rel="stylesheet" href="css/app.css">', "<style>`n" + $css + "`n</style>")
 $start = $html.IndexOf('<script src="js/util.js"></script>')
 $endTag = '<script src="js/app.js"></script>'
