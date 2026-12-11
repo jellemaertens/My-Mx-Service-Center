@@ -184,7 +184,7 @@ const Extern = (() => {
   // Where a section of the report ends: the next section, the signature or the partner's footer
   const SECTIE_EINDE = /^(bevindingen|werkzaamheden|probleem:|diagnose:|oplossing:|opmerkingen:|handtekening|gebruikte materialen|materialen\b|artikel(nummer|nr)?\b|onderdelen\b|opmerkingen klant|getekend door|niet ondertekend|reden niet ondertekend|signature|eskens\b|p\.o\. box|\[)/i;
   // Raise when the reader changes: external werkbonnen read with an older version are read again when opened
-  const RAPPORT_VERSIE = 3;
+  const RAPPORT_VERSIE = 4;
   const ARTIKELCODE =/^(?=.*\d)[A-Z0-9][A-Z0-9./_-]{3,}$/i;
   const isDatumRegel = s => /^\d{1,2}[\s./-]+(\d{1,2}|[a-z]{3,9})[\s./-]+\d{2,4}$/i.test(s.trim());
 
@@ -295,6 +295,18 @@ const Extern = (() => {
     let bevindingen = sectie(/^bevindingen:?$/i), werkzaamheden = sectie(/^werkzaamheden:?$/i);
     if (!bevindingen.length) bevindingen = [...metKop('Probleem:', sectie(/^probleem:$/i)), ...metKop('Diagnose:', sectie(/^diagnose:$/i))];
     if (!werkzaamheden.length) werkzaamheden = sectie(/^oplossing:$/i);
+    // Format 2022 without headings: the free text under the table rows (up to the total and the signature) is the work done
+    if (!bevindingen.length && !werkzaamheden.length && ka >= 0) {
+      const kop = lijnen[ka], ax = kop.items.find(it => /^(aantal|qty)$/i.test(it.s))?.x ?? 400;
+      const isRij = l => l.items.some(i => /^€/.test(i.s) || /^\d{2}-\d{2} \d{2}:\d{2}$/.test(i.s) || (i.x >= ax - 40 && /^\d+([.,]\d+)?$/.test(i.s)));
+      let rijen = false;
+      for (const l of lijnen.slice(ka + 1)) {
+        if (SECTIE_EINDE.test(l.tekst) || /^totaal/i.test(l.tekst)) break;
+        if (isRij(l)) { rijen = true; continue; }
+        if (!rijen || l.items[0].x > 300 || isDatumRegel(l.tekst)) continue; // the task title above the rows
+        werkzaamheden.push(l.tekst);
+      }
+    }
     const r = { velden, bevindingen, werkzaamheden, materialen };
     return r.bevindingen.length || r.werkzaamheden.length || materialen.length || Object.values(r.velden).some(Boolean) ? r : null;
   }
@@ -327,6 +339,8 @@ const Extern = (() => {
         r[k] = (r[k] ? r[k] + ' ' : '') + it.s;
       }
       const b = r.amount ?? r.bedrag;
+      // a line of free text in the table (e.g. "Onderhoud uitgevoerd volgens checklist …") has no quantity or amount
+      if (b == null && (r.qty ?? r.aantal) == null) continue;
       uit.regels.push({ code: r.item || r.artikel || '', omschrijving: r.description || r.omschrijving || '', datum: datumIso(r.date || r.datum || ''), aantal: parseNum(r.qty || r.aantal || 1), bedrag: b != null ? bedrag(b) : null, bron: 'kostenlijst' });
     }
     if (uit.totaal == null && uit.regels.length) uit.totaal = round2(uit.regels.reduce((s, l) => s + (l.bedrag || 0), 0));
