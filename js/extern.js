@@ -403,7 +403,7 @@ const Extern = (() => {
     }
     // "Bezoek Klant X 07-12-2026", or just "Klant X 16 apr"
     const naamUitOnderwerp = (onderwerp.match(/^(?:bezoek|interventie|servicebezoek|service|onderhoud|werkbon|terugkoppeling)\s+(.+?)\s+\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}/i) || [])[1]
-      || onderwerp.replace(/\s+\d{1,2}([-/.]\d{1,2}([-/.]\d{2,4})?|\s+[a-z]{3,9}\.?(\s+\d{2,4})?)\s*$/i, '').trim();
+      || onderwerp.replace(/\s+\d{1,2}([-/.]\d{1,2}([-/.]\d{2,4})?|\s+[a-z]{3,9}\.?(\s+\d{2,4})?)(\s.*)?$/i, '').trim(); // also "… 12 juli onderhoud"
     // The machine from the serial number in the report (the same dispenser in BOSS)
     const sn = rapport?.velden.serienummer || '';
     const machine = sn ? App.machines.find(m => m.serienummer && Driver.zelfdeSerie(m.serienummer, sn)) || null : null;
