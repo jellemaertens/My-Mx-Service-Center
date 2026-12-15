@@ -213,26 +213,15 @@ const Opvolging = (() => {
   }
 
   /* ---------- Tegels (optie A) ---------- */
-  function ohCijfers(ki) {
-    if (!ki?.heeftOhNu) return null;
-    const perSite = new Map();
-    for (const x of ki.per.values()) perSite.set(x.site, x);
-    const v = [...perSite.values()];
-    const gedaan = v.filter(x => x.onderhoud === 'gedaan').length, tedoen = v.filter(x => x.onderhoud === 'tedoen').length;
-    return { gedaan, tedoen, nodig: gedaan + tedoen, pct: gedaan + tedoen ? Math.round(gedaan / (gedaan + tedoen) * 100) : 0 };
-  }
+  // (maintenance has its own section at the top, so no tile of its own)
   const TEGELS = [
     ['dispenser', 'Dispenser-fouten', '⚠', 'rood'], ['piston', 'Piston binnenkort', '🔩', 'rood'], ['blijft', 'Blijft liggen', '⏳', 'rood'],
     ['backup', 'Geen back-up', '📡', 'oranje'], ['todo', "To-do's", '📋', 'blauw'],
   ];
-  function tegels(alleRijen, ki) {
+  function tegels(alleRijen) {
     const n = v => alleRijen.filter(TABS.find(t => t[0] === v)[2]).length;
-    const oh = ohCijfers(ki), R = 19, omtrek = 2 * Math.PI * R;
     const tegel = (v, inhoud, extra = '') => `<button type="button" class="ov-tegel${ui.tab === v ? ' on' : ''}${extra}" data-ov-tab="${v}" aria-pressed="${ui.tab === v}">${inhoud}</button>`;
     return `<div class="ov-tegels">
-      ${tegel('onderhoud', oh ? `<svg class="ov-ring" viewBox="0 0 46 46" aria-hidden="true"><circle cx="23" cy="23" r="${R}"/><circle class="v" cx="23" cy="23" r="${R}" stroke-dasharray="${(oh.pct / 100 * omtrek).toFixed(1)} ${omtrek.toFixed(1)}"/></svg>
-        <span class="ov-tegel-t"><span class="k">Onderhoud ${ki.jaar}</span><span class="v">${oh.pct}%</span><span class="s">${oh.gedaan} van ${oh.nodig} · <b>${oh.tedoen}</b> te doen</span></span>`
-        : `<span class="ov-tegel-t"><span class="k">Onderhoud te doen</span><span class="v">${n('onderhoud')}</span></span>`, ' breed')}
       ${TEGELS.map(([v, l, icoon, kleur]) => { const x = n(v); return tegel(v, `<span class="ov-tegel-t"><span class="k">${icoon} ${l}</span><span class="v">${x}</span></span>`, x ? ` ${kleur}` : ' rustig'); }).join('')}
     </div>`;
   }
@@ -352,7 +341,7 @@ const Opvolging = (() => {
 
   function html(ctx, ki) {
     const rs = rijen(ctx, ki);
-    return `${onderhoudKaart(ki)}${tegels(rs, ki)}${lijst(rs, ki)}`;
+    return `${onderhoudKaart(ki)}${tegels(rs)}${lijst(rs, ki)}`;
   }
 
   function bind(root, herteken) {
