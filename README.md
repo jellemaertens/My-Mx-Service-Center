@@ -53,7 +53,7 @@ Bovenaan staat één menu: **Overzicht** · **Klanten** · **Werkbonnen** · **M
 - **Klanten**: klanten die in Excel niet *Actief* zijn (non-actief, gestopt …), worden in de klantenlijst verborgen. Bovenaan staat hoeveel er verborgen zijn, met een knop *tonen* / *verbergen*. Via het zoekveld bovenaan blijven ze te vinden.
 - **Opvolging: per klant de volgende stap.** Een werklijst met per klant: onderhoud van dit jaar (gedaan op … / te doen, met de vorige datum), laatste bezoek (de nieuwste werkbon of onderhoudsdatum) en de acties. Elke actie is een knop naar de juiste plek:
   - **nu** (rood): een foutmelding E51/4410 van de dispenser, een machine in slechte staat;
-  - **binnenkort** (oranje): rode punten van de dispenser (bv. piston voorbij het vervangpunt), een machine in matige staat, een werkbon in concept, minstens 2 storingen (storing, software, klantmelding, onderdeel) in de laatste 14 dagen (oudere storingen telt het overzicht niet mee), onderhoud dat langer dan een jaar geleden is;
+  - **binnenkort** (oranje): rode punten van de dispenser (bv. piston voorbij het vervangpunt), een machine in matige staat, een werkbon in concept, minstens 2 storingen (storing, software, klantmelding, onderdeel) in de laatste 14 dagen; één storing in de laatste 14 dagen staat als *plannen* (blauw). Oudere storingen telt het overzicht niet mee, onderhoud dat langer dan een jaar geleden is;
   - **plannen** (blauw): onderhoud van dit jaar nog te doen;
   - **ter info** (grijs): de dispenser stuurde al meer dan 14 dagen geen back-up, of geen bezoek in meer dan een jaar.
 - **Opbouw van het overzicht:**
@@ -67,7 +67,7 @@ Bovenaan staat één menu: **Overzicht** · **Klanten** · **Werkbonnen** · **M
   - *Onderhoud te doen* (oudste vorige onderhoud eerst). Daarboven staan de klanten **per regio** (Belgische provincie uit de postcode, Nederland, of het land), met per regio een knop **Route ↗**: een route in Google Maps langs de winkels (maximaal 10 per route, anders Route 1, 2 …);
   - **Piston binnenkort:** dispensers waarvan de volgende piston binnen 60 dagen aan vervanging toe is, of al voorbij het vervangpunt (rood bij 14 dagen of minder);
   - **Geen back-up:** dispensers die al meer dan 14 dagen geen back-up naar de Driverdatabase-share stuurden (rood na 60 dagen);
-  - *Dispenser-fouten* (foutmeldingen en rode punten), *Terugkerende storingen*, *Open werkbonnen*.
+  - *Dispenser-fouten* (foutmeldingen en rode punten), *Storingen (14 d)*, *Open werkbonnen*.
 - De **staat van shakers en mengers** (uit de Shakerregistratie, bv. klemplaat of algemene staat matig/slecht) telt op het overzicht niet mee: niet in de lijst, niet voor de kleur van de pinnen op de kaart, en er is geen filter *Machines* meer. Bij de machine zelf en in de klantenlijst blijft de staat zichtbaar.
 - Gestopte klanten (Status in Excel) krijgen geen onderhouds- of bezoekactie.
 - Op een telefoon staan het onderhoud en de eerste 5 rijen van de werklijst boven de klantenlijst (*Alle … tonen* voor de rest).

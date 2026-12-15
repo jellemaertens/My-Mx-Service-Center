@@ -21,7 +21,7 @@ const Opvolging = (() => {
     ['piston', 'Piston binnenkort', heeft('piston')],
     ['backup', 'Geen back-up', heeft('backup')],
     ['dispenser', 'Dispenser-fouten', heeft('dispenser')],
-    ['storing', 'Terugkerende storingen', heeft('storing')],
+    ['storing', 'Storingen (14 d)', heeft('storing')],
     ['werkbon', 'Open werkbonnen', heeft('werkbon')],
   ];
   const PISTON_DAGEN = 60; // a piston that reaches its replacement point within this many days
@@ -87,7 +87,9 @@ const Opvolging = (() => {
         voeg('werkbon', blijft ? 1 : 2, `🧾 ${open} ${open === 1 ? 'werkbon' : 'werkbonnen'} afronden${blijft ? ` · open sinds ${oudste} d` : ''}`, `#/klant/${k.id}/werkbonnen`, '', blijft ? 'blijft' : '', `🧾 ${open} afronden`);
       }
       const inc = Tijdlijn.vanKlant(k.id).filter(i => STORING.has(i.type) && i.datum >= sindsStoring).sort((a, b) => String(b.datum).localeCompare(String(a.datum)));
-      if (inc.length >= 2) voeg('storing', 2, `↻ ${inc.length} storingen in ${STORING_DAGEN} d`, `#/klant/${k.id}/tijdlijn`, inc.slice(0, 6).map(i => `${fmtDate(i.datum)} · ${i.titel}`).join('\n'), '', `↻ ${inc.length} storingen`);
+      // One recent fault already counts (to follow up); two or more is recurring (orange)
+      if (inc.length) voeg('storing', inc.length >= 2 ? 2 : 3, inc.length >= 2 ? `↻ ${inc.length} storingen in ${STORING_DAGEN} d` : `⚡ Storing op ${fmtDate(inc[0].datum)}: ${inc[0].titel}`,
+        `#/klant/${k.id}/tijdlijn`, inc.slice(0, 6).map(i => `${fmtDate(i.datum)} · ${i.titel}`).join('\n'), '', inc.length >= 2 ? `↻ ${inc.length} storingen` : '⚡ storing');
       const laatsteOh = x?.laatsteOh?.datum || null;
       if (x?.onderhoud === 'tedoen') {
         const telaat = !laatsteOh || dagenSinds(laatsteOh) > 365;
