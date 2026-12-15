@@ -56,7 +56,15 @@ Bovenaan staat één menu: **Overzicht** · **Klanten** · **Werkbonnen** · **M
   - **binnenkort** (oranje): rode punten van de dispenser (bv. piston voorbij het vervangpunt), een machine in matige staat, een werkbon in concept, minstens 2 storingen (storing, software, klantmelding, onderdeel) in 90 dagen, onderhoud dat langer dan een jaar geleden is;
   - **plannen** (blauw): onderhoud van dit jaar nog te doen;
   - **ter info** (grijs): de dispenser stuurde al meer dan 14 dagen geen back-up, of geen bezoek in meer dan een jaar.
-- Tabbladen filteren de werklijst: *Alles met een actie*, *Onderhoud te doen* (oudste vorige onderhoud eerst), *Dispensers*, *Machines*, *Terugkerende storingen*, *Open werkbonnen*. Gestopte klanten (Status in Excel) krijgen geen onderhouds- of bezoekactie.
+- Tabbladen filteren de werklijst:
+  - *Alles met een actie*, *To-do's*;
+  - **Blijft liggen (> 14 d):** to-do's die te laat zijn of al meer dan 14 dagen open staan zonder planning, en werkbonnen die al meer dan 14 dagen in concept staan;
+  - *Onderhoud te doen* (oudste vorige onderhoud eerst). Daarboven staan de klanten **per regio** (Belgische provincie uit de postcode, Nederland, of het land), met per regio een knop **Route ↗**: een route in Google Maps langs de winkels (maximaal 10 per route, anders Route 1, 2 …);
+  - **Piston binnenkort:** dispensers waarvan de volgende piston binnen 60 dagen aan vervanging toe is, of al voorbij het vervangpunt (rood bij 14 dagen of minder);
+  - **Geen back-up:** dispensers die al meer dan 14 dagen geen back-up naar de Driverdatabase-share stuurden (rood na 60 dagen);
+  - *Dispenser-fouten* (foutmeldingen en rode punten), *Machines*, *Terugkerende storingen*, *Open werkbonnen*.
+- Meldingen over de **klemplaat** van shakers worden op het overzicht niet getoond (lijst `NIET_OPVOLGEN` in `js/opvolging.js`). Bij de machine zelf blijven ze zichtbaar.
+- Gestopte klanten (Status in Excel) krijgen geen onderhouds- of bezoekactie.
 - Op een telefoon staan het onderhoud en de eerste 5 rijen van de werklijst boven de klantenlijst (*Alle … tonen* voor de rest).
 
 **Een klant** toont bovenaan zijn gegevens, het aantal machines en werkbonnen en het laatste bezoek. Daar zitten ook de knoppen **＋ Werkbon**, **＋ Incident** en **⋯** (bewerken, machine registreren, verwijderen). Daaronder staan de tabbladen, met **Klant info** als eerste (dat tabblad opent als je een klant kiest):

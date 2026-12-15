@@ -476,6 +476,18 @@ button.stat[data-kpi]:hover{filter:brightness(1.15)}
 .ov-maand.later .b{opacity:.25}
 .ov-maand.nu .m{color:var(--fg); font-weight:700}
 .ov-tabs{margin-bottom:12px}
+/* Maintenance to do per region, with a route per region */
+.ov-regios{display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:10px; margin-bottom:14px}
+.ov-regios-uitleg{grid-column:1 / -1}
+.ov-regio{border:1px solid var(--line); border-radius:var(--r); padding:10px 12px; background:var(--card)}
+.ov-regio-kop{display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:6px}
+.ov-regio-kop .btn{margin-left:auto}
+.ov-regio-kop .btn + .btn{margin-left:4px}
+.ov-regio-klanten{display:flex; flex-direction:column; gap:2px}
+.ov-regio-klanten a{display:flex; justify-content:space-between; gap:8px; font-size:.875rem; text-decoration:none; color:var(--fg); padding:2px 0; border-bottom:1px solid var(--line)}
+.ov-regio-klanten a:last-child{border-bottom:0}
+.ov-regio-klanten a:hover{color:var(--accent)}
+.ov-regio-klanten .s{color:var(--muted); font-size:.75rem; white-space:nowrap}
 .ov-n{display:inline-block; min-width:20px; padding:0 6px; margin-left:4px; border-radius:10px; background:var(--panel); font-size:.75rem; font-variant-numeric:tabular-nums}
 .fchip.on .ov-n{background:rgba(255,255,255,.25)}
 .ov-tabel{border:1px solid var(--line); border-radius:var(--r); overflow:hidden}
