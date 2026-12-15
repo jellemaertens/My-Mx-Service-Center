@@ -40,31 +40,35 @@ const Opvolging = (() => {
       const ms = machinesOf(k.id);
       const x = ki?.per.get(k.id) || null;
       const acties = [];
-      const voeg = (soort, prio, tekst, href, titel = '', ook = '') => acties.push({ soort, prio, tekst, href, titel, ook });
+      // kort: the short label in the compact list (the full text is in the tooltip)
+      const voeg = (soort, prio, tekst, href, titel = '', ook = '', kortLabel = '') => acties.push({ soort, prio, tekst, href, titel, ook, kort: kortLabel || tekst });
       for (const m of ms) {
         const d = Driver.vanMachine(m), naar = `#/machine/${m.id}`;
         if (d) {
           const f = Driver.ongelezen(d);
-          if (f.length) voeg('dispenser', 1, `⚠ ${[...new Set(f.map(g => g.code))].join('/')} · ${f.reduce((n, g) => n + g.n, 0)}× in ${Driver.foutDagen()} d`, `${naar}/insights`, f.map(g => `${g.code} ${g.tekst}`).join('\n'));
+          if (f.length) voeg('dispenser', 1, `⚠ ${[...new Set(f.map(g => g.code))].join('/')} · ${f.reduce((n, g) => n + g.n, 0)}× in ${Driver.foutDagen()} d`, `${naar}/insights`, f.map(g => `${g.code} ${g.tekst}`).join('\n'), '', `⚠ fout ${[...new Set(f.map(g => g.code))].join('/')}`);
           const rood = (d.punten || []).filter(p => p.lvl === 'crit' && !/piston/i.test(p.tekst));
-          if (rood.length) voeg('dispenser', 2, `⚙ ${rood.length === 1 ? Driver.nl(rood[0].tekst) : rood.length + ' rode punten'}`, `${naar}/insights`, rood.map(p => Driver.nl(p.tekst)).join('\n'));
+          if (rood.length) voeg('dispenser', 2, `⚙ ${rood.length === 1 ? Driver.nl(rood[0].tekst) : rood.length + ' rode punten'}`, `${naar}/insights`, rood.map(p => Driver.nl(p.tekst)).join('\n'), '', `⚙ ${rood.length} rood punt${rood.length > 1 ? 'en' : ''}`);
           // (1) The next piston to replace, when it reaches its replacement point within PISTON_DAGEN days (or is past it)
           const pst = d.cijfers?.piston;
           if (pst && (pst.status === 'over' || (pst.dagen != null && pst.dagen <= PISTON_DAGEN))) {
             const over = pst.status === 'over' || pst.dagen <= 0;
             const prio = over || pst.dagen <= 14 ? 1 : pst.dagen <= 30 ? 2 : 3;
             voeg('piston', prio, `🔩 Piston kanaal ${pst.n}${pst.col ? ' ' + pst.col : ''}: ${over ? 'vervangpunt voorbij' : `vervangen binnen ±${Math.max(1, Math.round(pst.dagen))} d`}`, `${naar}/insights`,
-              `${machineTitel(m)}\nStand ${Math.round(pst.stand ?? 0).toLocaleString('nl-BE')} van ${Math.round(pst.grens ?? 0).toLocaleString('nl-BE')}. Plan de vervanging samen met het onderhoud.`);
+              `${machineTitel(m)}\nStand ${Math.round(pst.stand ?? 0).toLocaleString('nl-BE')} van ${Math.round(pst.grens ?? 0).toLocaleString('nl-BE')}. Plan de vervanging samen met het onderhoud.`,
+              '', `🔩 piston k${pst.n} ${over ? 'voorbij' : `±${Math.max(1, Math.round(pst.dagen))} d`}`);
           }
           // (3) No backup received for more than 14 days: no errors or piston wear are seen either
           const oud = Driver.backupOud(d);
           if (oud > 14) voeg('backup', oud > 60 ? 1 : 2, `📡 Geen back-up sinds ${Math.floor(oud)} d`, `${naar}/insights`,
-            `${machineTitel(m)}: de dispenser stuurde sinds ${fD(new Date(d.backup))} geen back-up meer naar de Driverdatabase-share. Staat de pc aan, werkt de geplande taak nog, is de share bereikbaar?`);
+            `${machineTitel(m)}: de dispenser stuurde sinds ${fD(new Date(d.backup))} geen back-up meer naar de Driverdatabase-share. Staat de pc aan, werkt de geplande taak nog, is de share bereikbaar?`,
+            '', `📡 ${Math.floor(oud)} d geen back-up`);
         }
         const opvolgen = veldenVan(m).filter(([, l]) => !NIET_OPVOLGEN.test(l));
         const slecht = opvolgen.filter(([kk]) => m[kk] === 'slecht'), matig = opvolgen.filter(([kk]) => m[kk] === 'matig');
-        if (slecht.length) voeg('machine', 1, `${machineTitel(m)}: ${slecht.map(([, l]) => kort(l)).join(', ')} slecht`, naar);
-        else if (matig.length) voeg('machine', 2, `${machineTitel(m)}: ${matig.map(([, l]) => kort(l)).join(', ')} matig`, naar);
+        const mk = m.type || machineTitel(m);
+        if (slecht.length) voeg('machine', 1, `${machineTitel(m)}: ${slecht.map(([, l]) => kort(l)).join(', ')} slecht`, naar, '', '', `${mk}: slecht`);
+        else if (matig.length) voeg('machine', 2, `${machineTitel(m)}: ${matig.map(([, l]) => kort(l)).join(', ')} matig`, naar, '', '', `${mk}: matig`);
       }
       // Open to-do's of incidents (one with a werkbon in progress is followed up through that werkbon)
       const binnenWeek = new Date(Date.now() + 7 * DAG).toISOString().slice(0, 10);
@@ -77,25 +81,26 @@ const Opvolging = (() => {
         const prio = status === 'telaat' || blijft ? 1 : (status === 'open' || i.todo.gepland <= binnenWeek) ? 2 : 3;
         const wanneer = i.todo.gepland ? ` · ${status === 'telaat' ? 'te laat, ' : ''}${fD(vanIso(i.todo.gepland))}` : blijft ? ` · open sinds ${openSinds} d` : '';
         voeg('todo', prio, `${a.icoon} ${a.label}: ${i.titel}${wanneer}`,
-          `#/klant/${k.id}/tijdlijn`, [i.todo.wat, i.todo.wie && 'Voor ' + i.todo.wie, status === 'open' ? 'Nog niet gepland' : ''].filter(Boolean).join('\n'), blijft ? 'blijft' : '');
+          `#/klant/${k.id}/tijdlijn`, [i.todo.wat, i.todo.wie && 'Voor ' + i.todo.wie, status === 'open' ? 'Nog niet gepland' : ''].filter(Boolean).join('\n'), blijft ? 'blijft' : '',
+          `${a.icoon} ${status === 'telaat' ? 'te laat' : blijft ? `${openSinds} d open` : a.label.toLowerCase()}`);
       }
       const open = ctx.open.get(k.id);
       if (open) {
         // (10) A werkbon in concept for more than BLIJFT_DAGEN days
         const oudste = ctx.wbs.filter(w => w.klantId === k.id && w.status !== 'afgerond').map(w => dagenSinds(vanIso(w.datum))).filter(n => n != null).sort((a, b) => b - a)[0];
         const blijft = oudste > BLIJFT_DAGEN;
-        voeg('werkbon', blijft ? 1 : 2, `🧾 ${open} ${open === 1 ? 'werkbon' : 'werkbonnen'} afronden${blijft ? ` · open sinds ${oudste} d` : ''}`, `#/klant/${k.id}/werkbonnen`, '', blijft ? 'blijft' : '');
+        voeg('werkbon', blijft ? 1 : 2, `🧾 ${open} ${open === 1 ? 'werkbon' : 'werkbonnen'} afronden${blijft ? ` · open sinds ${oudste} d` : ''}`, `#/klant/${k.id}/werkbonnen`, '', blijft ? 'blijft' : '', `🧾 ${open} afronden`);
       }
       const inc = Tijdlijn.vanKlant(k.id).filter(i => STORING.has(i.type) && i.datum >= sinds90).sort((a, b) => String(b.datum).localeCompare(String(a.datum)));
-      if (inc.length >= 2) voeg('storing', 2, `↻ ${inc.length} storingen in 90 d`, `#/klant/${k.id}/tijdlijn`, inc.slice(0, 6).map(i => `${fmtDate(i.datum)} · ${i.titel}`).join('\n'));
+      if (inc.length >= 2) voeg('storing', 2, `↻ ${inc.length} storingen in 90 d`, `#/klant/${k.id}/tijdlijn`, inc.slice(0, 6).map(i => `${fmtDate(i.datum)} · ${i.titel}`).join('\n'), '', `↻ ${inc.length} storingen`);
       const laatsteOh = x?.laatsteOh?.datum || null;
       if (x?.onderhoud === 'tedoen') {
         const telaat = !laatsteOh || dagenSinds(laatsteOh) > 365;
-        voeg('onderhoud', telaat ? 2 : 3, `🔧 Onderhoud ${ki.jaar}${laatsteOh ? ` · vorige ${fD(laatsteOh)}` : ' · nog geen vorig'}`, `#/klant/${k.id}/info`, telaat ? 'Het vorige onderhoud is langer dan een jaar geleden' : '');
+        voeg('onderhoud', telaat ? 2 : 3, `🔧 Onderhoud ${ki.jaar}${laatsteOh ? ` · vorige ${fD(laatsteOh)}` : ' · nog geen vorig'}`, `#/klant/${k.id}/info`, telaat ? 'Het vorige onderhoud is langer dan een jaar geleden' : '', '', '🔧 onderhoud');
       }
       // Last visit: the newest werkbon or maintenance date
       const bezoek = [vanIso(ctx.laatste.get(k.id)), x?.ohNuDatum, laatsteOh].filter(Boolean).sort((a, b) => b - a)[0] || null;
-      if ((x ? x.actief : ms.length > 0) && bezoek && dagenSinds(bezoek) > 365 && x?.onderhoud !== 'tedoen') voeg('bezoek', 4, `Geen bezoek sinds ${maandenSinds(bezoek)} mnd`, `#/klant/${k.id}`);
+      if ((x ? x.actief : ms.length > 0) && bezoek && dagenSinds(bezoek) > 365 && x?.onderhoud !== 'tedoen') voeg('bezoek', 4, `Geen bezoek sinds ${maandenSinds(bezoek)} mnd`, `#/klant/${k.id}`, '', '', `${maandenSinds(bezoek)} mnd geen bezoek`);
       acties.sort((a, b) => a.prio - b.prio);
       return { k, ms, x, acties, bezoek, prio: acties[0]?.prio ?? 9 };
     });
@@ -196,16 +201,122 @@ const Opvolging = (() => {
     if (x.onderhoud === 'tedoen') return `<span class="ov-tedoen">te doen</span>${x.laatsteOh ? `<span class="s">vorige ${esc(x.laatsteOh.waarde)}</span>` : ''}`;
     return `<span class="muted">${x.actief ? 'geen contract' : esc(x.status || '–').toLowerCase()}</span>`;
   }
-  const chip = a => `<a class="ov-actie p${a.prio}" href="${esc(a.href)}"${a.titel ? ` title="${esc(a.titel)}"` : ''}>${esc(a.tekst)}</a>`;
+  // A short label per action (the full text and the explanation in the tooltip)
+  const chip = a => `<a class="ov-actie p${a.prio}" data-soort="${a.soort}" href="${esc(a.href)}" title="${esc([a.tekst, a.titel].filter(Boolean).join('\n'))}">${esc(a.kort || a.tekst)}</a>`;
+  // Maintenance of this year in a few words, for the second line of a row
+  const ohKort = (r, ki) => !ki || !r.x ? '' : r.x.onderhoud === 'gedaan' ? `onderhoud ✓ ${r.x.ohNu}` : r.x.onderhoud === 'tedoen' ? `onderhoud te doen${r.x.laatsteOh ? ` (vorige ${r.x.laatsteOh.waarde})` : ''}` : r.x.onderhoud === 'geen' ? r.x.ohNu : '';
   function rij(r, ki) {
     const k = r.k;
-    return `<div class="ov-rij p${r.prio}">
-      <a class="ov-klant" href="#/klant/${esc(k.id)}"><b>${esc(k.naam)}</b><span class="s">${esc([k.gemeente, k.nummer && 'nr. ' + k.nummer].filter(Boolean).join(' · '))}</span></a>
-      <div class="ov-cel" data-label="Onderhoud ${ki?.jaar || ''}">${ohCel(r, ki)}</div>
-      <div class="ov-cel" data-label="Laatste bezoek">${r.bezoek ? esc(fD(r.bezoek)) : '<span class="muted">–</span>'}</div>
+    const sub = [k.gemeente, ohKort(r, ki), r.bezoek ? `bezoek ${fD(r.bezoek)}` : ''].filter(Boolean).join(' · ');
+    return `<div class="ov-rij ov2-rij p${r.prio}" data-ov-klant="${esc(k.id)}">
+      <span class="ov2-dot" aria-hidden="true"></span>
+      <a class="ov-klant" href="#/klant/${esc(k.id)}"><b>${esc(k.naam)}</b><span class="s">${esc(sub)}</span></a>
       <div class="ov-acties">${r.acties.map(chip).join('') || '<span class="muted small">Niets te doen</span>'}</div>
     </div>`;
   }
+
+  /* ---------- Tegels (optie A) ---------- */
+  function ohCijfers(ki) {
+    if (!ki?.heeftOhNu) return null;
+    const perSite = new Map();
+    for (const x of ki.per.values()) perSite.set(x.site, x);
+    const v = [...perSite.values()];
+    const gedaan = v.filter(x => x.onderhoud === 'gedaan').length, tedoen = v.filter(x => x.onderhoud === 'tedoen').length;
+    return { gedaan, tedoen, nodig: gedaan + tedoen, pct: gedaan + tedoen ? Math.round(gedaan / (gedaan + tedoen) * 100) : 0 };
+  }
+  const TEGELS = [
+    ['dispenser', 'Dispenser-fouten', '⚠', 'rood'], ['piston', 'Piston binnenkort', '🔩', 'rood'], ['blijft', 'Blijft liggen', '⏳', 'rood'],
+    ['backup', 'Geen back-up', '📡', 'oranje'], ['todo', "To-do's", '📋', 'blauw'],
+  ];
+  function tegels(alleRijen, ki) {
+    const n = v => alleRijen.filter(TABS.find(t => t[0] === v)[2]).length;
+    const oh = ohCijfers(ki), R = 19, omtrek = 2 * Math.PI * R;
+    const tegel = (v, inhoud, extra = '') => `<button type="button" class="ov-tegel${ui.tab === v ? ' on' : ''}${extra}" data-ov-tab="${v}" aria-pressed="${ui.tab === v}">${inhoud}</button>`;
+    return `<div class="ov-tegels">
+      ${tegel('onderhoud', oh ? `<svg class="ov-ring" viewBox="0 0 46 46" aria-hidden="true"><circle cx="23" cy="23" r="${R}"/><circle class="v" cx="23" cy="23" r="${R}" stroke-dasharray="${(oh.pct / 100 * omtrek).toFixed(1)} ${omtrek.toFixed(1)}"/></svg>
+        <span class="ov-tegel-t"><span class="k">Onderhoud ${ki.jaar}</span><span class="v">${oh.pct}%</span><span class="s">${oh.gedaan} van ${oh.nodig} · <b>${oh.tedoen}</b> te doen</span></span>`
+        : `<span class="ov-tegel-t"><span class="k">Onderhoud te doen</span><span class="v">${n('onderhoud')}</span></span>`, ' breed')}
+      ${TEGELS.map(([v, l, icoon, kleur]) => { const x = n(v); return tegel(v, `<span class="ov-tegel-t"><span class="k">${icoon} ${l}</span><span class="v">${x}</span></span>`, x ? ` ${kleur}` : ' rustig'); }).join('')}
+    </div>`;
+  }
+
+  /* ---------- Kaart (optie C) ---------- */
+  // Leaflet (OpenStreetMap) is loaded only when the overview is shown; without internet the list still works
+  let leafletLaden = null, kaart = null;
+  const laadLeaflet = () => window.L ? Promise.resolve(window.L) : (leafletLaden ||= new Promise((ok, nok) => {
+    const css = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css', integrity: 'sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=', crossOrigin: '' });
+    const js = Object.assign(document.createElement('script'), { src: 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js', integrity: 'sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=', crossOrigin: '' });
+    js.onload = () => ok(window.L); js.onerror = () => { leafletLaden = null; nok(new Error('Leaflet niet geladen')); };
+    document.head.append(css, js);
+  }));
+  const PIN_KLEUR = { 1: '#B74433', 2: '#E8A15A', 3: '#378ADD', 4: '#888780', 9: '#86BB57' };
+  const pinHtml = r => `<b>${esc(r.k.naam)}</b><br><span class="small muted">${esc(adresVan(r.k))}</span>
+    ${r.acties.length ? `<div class="ov-acties" style="margin-top:6px">${r.acties.slice(0, 4).map(chip).join('')}</div>` : '<div class="small muted" style="margin-top:4px">Niets te doen</div>'}
+    <div style="margin-top:6px"><a href="#/klant/${esc(r.k.id)}">Klant openen</a></div>`;
+  let kaartRijen = [];
+  async function tekenKaart(host) {
+    if (kaart) { kaart.stop(); kaart.off(); kaart.remove(); kaart = null; }
+    let L;
+    try { L = await laadLeaflet(); } catch { host.innerHTML = '<div class="empty small">De kaart kon niet geladen worden. Is er internet?</div>'; return; }
+    if (!host.isConnected) return;
+    // (no zoom animations: the map is drawn again when the filter changes, also in the middle of zooming)
+    kaart = L.map(host, { scrollWheelZoom: false, zoomControl: true, zoomAnimation: false, fadeAnimation: false, markerZoomAnimation: false }).setView([50.85, 4.4], 8);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(kaart);
+    kaart._pins = L.layerGroup().addTo(kaart);
+    const punten = [];
+    // Low priority first, so the urgent pins lie on top
+    for (const r of [...kaartRijen].sort((a, b) => b.prio - a.prio)) { const p = pin(L, r); if (p) punten.push(p); }
+    const binnen = punten.filter(([la, lo]) => la > 49 && la < 54 && lo > 2 && lo < 8); // Belgium and the south of the Netherlands
+    if (binnen.length) kaart.fitBounds(binnen, { padding: [24, 24], maxZoom: 12, animate: false });
+  }
+  function pin(L, r) {
+    const g = r.k.geo;
+    if (!kaart || !g?.lat) return null;
+    L.circleMarker([g.lat, g.lon], { radius: r.prio <= 2 ? 8 : 6, color: '#fff', weight: 1.5, fillColor: PIN_KLEUR[r.prio] || PIN_KLEUR[9], fillOpacity: .95 })
+      .bindPopup(pinHtml(r), { maxWidth: 320, autoPan: false }).addTo(kaart._pins);
+    return [g.lat, g.lon];
+  }
+
+  /* ---------- Adressen omzetten in coördinaten ---------- */
+  // Once per address, with OpenStreetMap (Nominatim: at most one question per second). The coordinates are kept on the
+  // customer (geo: { lat, lon, adres }) and shared through the machines folder, so every address is looked up only once
+  // for everyone; a changed address is looked up again. Only on a device that works with the shared data.
+  let geoBezig = false;
+  const wacht = ms => new Promise(r => setTimeout(r, ms));
+  const landCode = k => { const l = norm(k.land || ''); return regioVan(k) === 'Nederland' ? 'nl' : !l || /^(be|belg)/.test(l) ? 'be' : /^(us|usa)$/.test(l) ? 'us' : /^[a-z]{2}$/.test(l) ? l : ''; };
+  async function zoekAdres(q, land) {
+    const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=${encodeURIComponent(q)}${land ? '&countrycodes=' + land : ''}`, { headers: { 'Accept-Language': 'nl' } });
+    if (!r.ok) throw new Error('Nominatim ' + r.status);
+    return (await r.json())[0] || null;
+  }
+  async function geocodeer(status, { ookZonderGedeeld = false } = {}) {
+    if (geoBezig || (!ookZonderGedeeld && MapSync.nietKlaar())) return 0;
+    const teDoen = App.klanten.filter(k => adresVan(k) && (!k.geo || k.geo.adres !== adresVan(k)));
+    if (!teDoen.length) return 0;
+    geoBezig = true;
+    let n = 0;
+    try {
+      for (const k of teDoen) {
+        if (status?.isConnected) status.textContent = `adressen op de kaart zetten… ${n + 1} van ${teDoen.length}`;
+        const land = landCode(k);
+        let res = await zoekAdres(adresVan(k), land), ruw = false;
+        // Without what follows the house number ("Engels wandeling 2 A13/A14", "Kerkstraat 5 bus 3"), else the municipality
+        const kaal = String(k.adres || '').replace(/^(.*?\d+)\s*[a-z]?\b[\s,/-].*$/i, '$1').trim();
+        if (!res && kaal && kaal !== String(k.adres).trim()) { await wacht(1100); res = await zoekAdres(adresVan({ ...k, adres: kaal }), land); }
+        if (!res) { await wacht(1100); res = await zoekAdres([k.postcode, k.gemeente].filter(Boolean).join(' '), land); ruw = !!res; }
+        const geo = res ? { lat: +res.lat, lon: +res.lon, adres: adresVan(k), ...(ruw ? { gemeente: true } : {}) } : { adres: adresVan(k), nietGevonden: true };
+        const rec = await DB.get('klanten', k.id);
+        if (rec) { rec.geo = geo; await Store.stilletjes(() => Store.put('klanten', rec)); Object.assign(k, { geo, _t: rec._t }); }
+        const r = kaartRijen.find(x => x.k.id === k.id);
+        if (r && window.L) pin(window.L, r);
+        n++;
+        await wacht(1100);
+      }
+    } catch (e) { console.warn('Adressen op de kaart', e); }
+    finally { geoBezig = false; if (status?.isConnected) status.textContent = kaartStatus(); }
+    return n;
+  }
+  const kaartStatus = () => { const met = kaartRijen.filter(r => r.k.geo?.lat).length; return `${met} van ${kaartRijen.length} op de kaart`; };
 
   function lijst(alleRijen, ki) {
     const tab = TABS.find(t => t[0] === ui.tab) || TABS[0];
@@ -222,33 +333,48 @@ const Opvolging = (() => {
     const toon = ui.alles ? rs : rs.slice(0, MAX);
     const leeg = ['dispenser', 'piston', 'backup'].includes(ui.tab) && !Driver.alle().length ? 'Open <a href="#/dispensers">Dispenser Insights</a> en scan de Driverdatabase-share om de dispensers op te volgen.'
       : ui.tab === 'onderhoud' && !ki ? 'Koppel het klantenbestand om de onderhoudsplanning te zien.' : 'Niets te doen. 👍';
-    return `<section class="card ov-werk">
-      <h2>Opvolging <span class="step">per klant de volgende stap</span></h2>
-      <div class="filterchips ov-tabs" role="tablist">${TABS.map(([v, l, f]) => { const n = alleRijen.filter(f).length; return `<button type="button" role="tab" class="fchip${v === ui.tab ? ' on' : ''}" aria-selected="${v === ui.tab}" data-ov-tab="${v}">${l} <span class="ov-n">${n}</span></button>`; }).join('')}</div>
-      ${ui.tab === 'onderhoud' ? regioBlok(rs) : ''}
-      ${rs.length ? `<div class="ov-tabel${ui.alles ? ' alles' : ''}">
-        <div class="ov-rij ov-kop" aria-hidden="true"><span>Klant</span><span>Onderhoud ${ki?.jaar || ''}</span><span>Laatste bezoek</span><span>Actie</span></div>
-        ${toon.map(r => rij(r, ki)).join('')}
-      </div>
-      ${rs.length > 5 ? `<p class="${meer > 0 ? '' : 'ov-gsm'}" style="margin-top:10px"><button type="button" class="btn small" data-ov-alles>${ui.alles ? 'Minder tonen' : `Alle ${rs.length} tonen`}</button></p>` : ''}` : `<p class="muted">${leeg}</p>`}
-      <p class="small muted ov-legende"><span class="ov-actie p1">nu</span><span class="ov-actie p2">binnenkort</span><span class="ov-actie p3">plannen</span><span class="ov-actie p4">ter info</span> Klik op een actie om er meteen naartoe te gaan.</p>
-    </section>`;
+    // The map shows the customers of the chosen filter; with "Alles met een actie" every customer (green: nothing to do)
+    kaartRijen = (ui.tab === 'acties' ? alleRijen : rs).filter(r => adresVan(r.k));
+    const titel = TABS.find(t => t[0] === ui.tab)?.[1] || '';
+    const overige = TABS.filter(([v]) => ['acties', 'machine', 'storing', 'werkbon', 'onderhoud'].includes(v));
+    return `<div class="ov2">
+      <section class="card ov-kaart-kaart">
+        <h2>Kaart <span class="step" data-ov-geo>${kaartStatus()}</span></h2>
+        <div class="ov-map" data-ov-map></div>
+        <p class="small muted ov-legende"><span class="ov-pin" style="background:${PIN_KLEUR[1]}"></span>nu <span class="ov-pin" style="background:${PIN_KLEUR[2]}"></span>binnenkort <span class="ov-pin" style="background:${PIN_KLEUR[3]}"></span>plannen <span class="ov-pin" style="background:${PIN_KLEUR[4]}"></span>ter info <span class="ov-pin" style="background:${PIN_KLEUR[9]}"></span>niets te doen · klik op een pin</p>
+      </section>
+      <section class="card ov-werk">
+        <h2>${esc(titel)} <span class="ov-n">${rs.length}</span></h2>
+        <div class="filterchips ov-tabs ov-klein">${overige.map(([v, l, f]) => `<button type="button" class="fchip${v === ui.tab ? ' on' : ''}" data-ov-tab="${v}">${l} <span class="ov-n">${alleRijen.filter(f).length}</span></button>`).join('')}</div>
+        ${ui.tab === 'onderhoud' ? regioBlok(rs) : ''}
+        ${rs.length ? `<div class="ov-tabel ov2-tabel${ui.alles ? ' alles' : ''}">${toon.map(r => rij(r, ki)).join('')}</div>
+        ${rs.length > 5 && (meer > 0 || ui.alles) ? `<p style="margin-top:10px"><button type="button" class="btn small" data-ov-alles>${ui.alles ? 'Minder tonen' : `Alle ${rs.length} tonen`}</button></p>` : ''}` : `<p class="muted">${leeg}</p>`}
+      </section>
+    </div>`;
   }
 
   function html(ctx, ki) {
     const rs = rijen(ctx, ki);
-    return `${onderhoudKaart(ki)}${lijst(rs, ki)}`;
+    return `${tegels(rs, ki)}${lijst(rs, ki)}${onderhoudKaart(ki)}`;
   }
 
   function bind(root, herteken) {
     root.querySelectorAll('[data-ov-tab]').forEach(b => b.addEventListener('click', () => {
-      ui.tab = b.dataset.ovTab; ui.alles = false; herteken();
+      // a tile or filter that is already on goes back to everything
+      ui.tab = ui.tab === b.dataset.ovTab && b.classList.contains('ov-tegel') ? 'acties' : b.dataset.ovTab; ui.alles = false; herteken();
       if (b.closest('.ov-oh-kaart')) document.querySelector('.ov-werk')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }));
     root.querySelector('[data-ov-alles]')?.addEventListener('click', () => { ui.alles = !ui.alles; herteken(); });
     // An error alert opens the Errors tab of the tool
-    root.querySelectorAll('.ov-actie.p1[href*="/insights"]').forEach(a => a.addEventListener('click', () => { App.ui.insTab = 'errors'; }));
+    root.querySelectorAll('.ov-actie.p1[data-soort="dispenser"]').forEach(a => a.addEventListener('click', () => { App.ui.insTab = 'errors'; }));
+    // Hovering a customer in the list opens its pin on the map
+    root.querySelectorAll('[data-ov-klant]').forEach(el => el.addEventListener('mouseenter', () => {
+      if (!kaart) return;
+      kaart._pins.eachLayer(p => { const ll = p.getLatLng(), g = App.klanten.find(k => k.id === el.dataset.ovKlant)?.geo; if (g && ll.lat === g.lat && ll.lng === g.lon) p.openPopup(); });
+    }));
+    const host = root.querySelector('[data-ov-map]');
+    if (host) tekenKaart(host).then(() => geocodeer(root.querySelector('[data-ov-geo]')));
   }
 
-  return { html, bind, rijen, get ui() { return ui; } };
+  return { html, bind, rijen, geocodeer, get ui() { return ui; } };
 })();

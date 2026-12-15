@@ -476,6 +476,43 @@ button.stat[data-kpi]:hover{filter:brightness(1.15)}
 .ov-maand.later .b{opacity:.25}
 .ov-maand.nu .m{color:var(--fg); font-weight:700}
 .ov-tabs{margin-bottom:12px}
+/* Overview: tiles on top (a click filters), then the map and the worklist side by side */
+.ov-tegels{display:grid; grid-template-columns:minmax(220px,1.6fr) repeat(5, minmax(0,1fr)); gap:10px; margin-bottom:14px}
+.ov-tegel{display:flex; align-items:center; gap:12px; text-align:left; padding:12px 14px; border-radius:var(--r); border:1px solid var(--line); background:var(--card); color:var(--fg); cursor:pointer; font:inherit; min-width:0}
+.ov-tegel:hover{border-color:var(--line-strong)}
+.ov-tegel.on{box-shadow:inset 0 0 0 2px var(--accent); border-color:var(--accent)}
+.ov-tegel-t{display:grid; min-width:0}
+.ov-tegel .k{font-size:.75rem; color:var(--muted); font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.ov-tegel .v{font-size:1.75rem; font-weight:700; line-height:1.1; font-variant-numeric:tabular-nums}
+.ov-tegel .s{font-size:.75rem; color:var(--muted)}
+.ov-tegel.rood{background:color-mix(in srgb, var(--s-slecht) 10%, var(--card)); border-color:color-mix(in srgb, var(--s-slecht) 35%, transparent)}
+.ov-tegel.rood .v, .ov-tegel.rood .k{color:var(--s-slecht)}
+.ov-tegel.oranje{background:color-mix(in srgb, #E8A15A 14%, var(--card)); border-color:color-mix(in srgb, #E8A15A 45%, transparent)}
+.ov-tegel.oranje .v{color:#9A5B1E}
+.ov-tegel.blauw .v{color:var(--accent)}
+.ov-tegel.rustig .v{color:var(--muted)}
+.ov-ring{width:52px; height:52px; flex:none}
+.ov-ring circle{fill:none; stroke:var(--panel); stroke-width:6}
+.ov-ring circle.v{stroke:var(--accent); transform:rotate(-90deg); transform-origin:50% 50%}
+.ov2{display:grid; grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr); gap:14px; align-items:start; margin-bottom:14px}
+.ov2 > .card{margin:0}
+.ov-kaart-kaart{position:sticky; top:80px}
+.ov-map{height:540px; border-radius:var(--r); overflow:hidden; background:var(--panel); z-index:0}
+.ov-pin{display:inline-block; width:10px; height:10px; border-radius:50%; border:1.5px solid #fff; box-shadow:0 0 0 1px var(--line-strong); margin:0 2px 0 6px; vertical-align:-1px}
+.ov-klein .fchip{font-size:.75rem; padding:3px 10px}
+.ov2-tabel .ov2-rij{grid-template-columns:10px minmax(0,1fr); gap:2px 10px; padding:9px 12px}
+.ov2-rij .ov-acties{grid-column:2}
+.ov2-dot{width:10px; height:10px; border-radius:50%; background:var(--s-redelijk); align-self:start; margin-top:5px}
+.ov2-rij.p1 .ov2-dot{background:var(--s-slecht)}
+.ov2-rij.p2 .ov2-dot{background:#E8A15A}
+.ov2-rij.p3 .ov2-dot{background:#378ADD}
+.ov2-rij.p4 .ov2-dot{background:#888780}
+.ov2-rij{border-left:0 !important}
+.ov2-rij:hover{background:var(--panel)}
+.ov2-rij .ov-actie{font-size:.6875rem; padding:1px 8px}
+.leaflet-popup-content .ov-acties{gap:3px}
+@media (max-width:1100px){ .ov-tegels{grid-template-columns:repeat(3, minmax(0,1fr))} .ov-tegel.breed{grid-column:1 / -1} .ov2{grid-template-columns:minmax(0,1fr)} .ov-kaart-kaart{position:static} .ov-map{height:380px} }
+@media (max-width:640px){ .ov-tegels{grid-template-columns:repeat(2, minmax(0,1fr))} }
 /* Maintenance to do per region, with a route per region */
 .ov-regios{display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:10px; margin-bottom:14px}
 .ov-regios-uitleg{grid-column:1 / -1}

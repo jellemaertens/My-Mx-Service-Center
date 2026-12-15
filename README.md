@@ -56,6 +56,11 @@ Bovenaan staat één menu: **Overzicht** · **Klanten** · **Werkbonnen** · **M
   - **binnenkort** (oranje): rode punten van de dispenser (bv. piston voorbij het vervangpunt), een machine in matige staat, een werkbon in concept, minstens 2 storingen (storing, software, klantmelding, onderdeel) in 90 dagen, onderhoud dat langer dan een jaar geleden is;
   - **plannen** (blauw): onderhoud van dit jaar nog te doen;
   - **ter info** (grijs): de dispenser stuurde al meer dan 14 dagen geen back-up, of geen bezoek in meer dan een jaar.
+- **Opbouw van het overzicht:**
+  - **Tegels bovenaan:** onderhoud van dit jaar als ring (% gedaan, aantal te doen), *Dispenser-fouten*, *Piston binnenkort*, *Blijft liggen*, *Geen back-up* en *To-do's*. Rood of oranje als er iets is. Een klik op een tegel filtert de kaart en de lijst; nog een klik toont weer alles.
+  - **Kaart en werklijst naast elkaar:** links een kaart (OpenStreetMap) met per klant een pin in de kleur van het dringendste punt (rood nu, oranje binnenkort, blauw plannen, grijs ter info, groen niets te doen). Een klik op een pin toont de acties met een link naar de klant. Met de muis over een klant in de lijst gaat zijn pin open. Rechts een compacte lijst: per klant een bolletje, de gemeente, het onderhoud en het laatste bezoek op één regel, en korte labels (de volledige uitleg staat in de tooltip).
+  - **Onder de kaart en de lijst:** het onderhoud per maand.
+- **Coördinaten:** elk adres wordt één keer omgezet in coördinaten via OpenStreetMap (Nominatim, maximaal één adres per seconde). Dat gebeurt op het eerste gekoppelde toestel dat het overzicht opent, op de achtergrond (voor ±145 klanten enkele minuten). De coördinaten worden bij de klant bewaard (veld `geo`) en gedeeld via de machinemap. Een gewijzigd adres wordt opnieuw opgezocht. Lukt het adres niet, dan wordt het opnieuw geprobeerd zonder wat na het huisnummer staat (bv. *bus 3*), en anders wordt de gemeente gebruikt. Daarvoor gaat het adres van de winkel naar OpenStreetMap; zonder internet blijft de kaart leeg en werkt de lijst gewoon.
 - Tabbladen filteren de werklijst:
   - *Alles met een actie*, *To-do's*;
   - **Blijft liggen (> 14 d):** to-do's die te laat zijn of al meer dan 14 dagen open staan zonder planning, en werkbonnen die al meer dan 14 dagen in concept staan;
