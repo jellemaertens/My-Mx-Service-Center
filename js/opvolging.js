@@ -26,12 +26,14 @@ const Opvolging = (() => {
   ];
   const PISTON_DAGEN = 60; // a piston that reaches its replacement point within this many days
   const BLIJFT_DAGEN = 14; // an open point older than this "stays behind"
+  const STORING_DAGEN = 14; // faults older than this are not shown on the overview
 
   /* ---------- Per klant: de open acties ---------- */
   // prio 1 = nu (rood), 2 = binnenkort (oranje), 3 = plannen (blauw), 4 = ter info (grijs)
   // To-do: te laat = 1, open (niet gepland) of gepland binnen 7 dagen = 2, later gepland = 3
   function rijen(ctx, ki) {
-    const sinds90 = new Date(Date.now() - 90 * DAG).toISOString().slice(0, 10);
+    // Faults (incidents) only count when they are at most STORING_DAGEN days old
+    const sindsStoring = new Date(Date.now() - STORING_DAGEN * DAG).toISOString().slice(0, 10);
     return App.klanten.map(k => {
       const ms = machinesOf(k.id);
       const x = ki?.per.get(k.id) || null;
@@ -84,8 +86,8 @@ const Opvolging = (() => {
         const blijft = oudste > BLIJFT_DAGEN;
         voeg('werkbon', blijft ? 1 : 2, `🧾 ${open} ${open === 1 ? 'werkbon' : 'werkbonnen'} afronden${blijft ? ` · open sinds ${oudste} d` : ''}`, `#/klant/${k.id}/werkbonnen`, '', blijft ? 'blijft' : '', `🧾 ${open} afronden`);
       }
-      const inc = Tijdlijn.vanKlant(k.id).filter(i => STORING.has(i.type) && i.datum >= sinds90).sort((a, b) => String(b.datum).localeCompare(String(a.datum)));
-      if (inc.length >= 2) voeg('storing', 2, `↻ ${inc.length} storingen in 90 d`, `#/klant/${k.id}/tijdlijn`, inc.slice(0, 6).map(i => `${fmtDate(i.datum)} · ${i.titel}`).join('\n'), '', `↻ ${inc.length} storingen`);
+      const inc = Tijdlijn.vanKlant(k.id).filter(i => STORING.has(i.type) && i.datum >= sindsStoring).sort((a, b) => String(b.datum).localeCompare(String(a.datum)));
+      if (inc.length >= 2) voeg('storing', 2, `↻ ${inc.length} storingen in ${STORING_DAGEN} d`, `#/klant/${k.id}/tijdlijn`, inc.slice(0, 6).map(i => `${fmtDate(i.datum)} · ${i.titel}`).join('\n'), '', `↻ ${inc.length} storingen`);
       const laatsteOh = x?.laatsteOh?.datum || null;
       if (x?.onderhoud === 'tedoen') {
         const telaat = !laatsteOh || dagenSinds(laatsteOh) > 365;

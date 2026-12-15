@@ -53,7 +53,7 @@ Bovenaan staat één menu: **Overzicht** · **Klanten** · **Werkbonnen** · **M
 - **Klanten**: klanten die in Excel niet *Actief* zijn (non-actief, gestopt …), worden in de klantenlijst verborgen. Bovenaan staat hoeveel er verborgen zijn, met een knop *tonen* / *verbergen*. Via het zoekveld bovenaan blijven ze te vinden.
 - **Opvolging: per klant de volgende stap.** Een werklijst met per klant: onderhoud van dit jaar (gedaan op … / te doen, met de vorige datum), laatste bezoek (de nieuwste werkbon of onderhoudsdatum) en de acties. Elke actie is een knop naar de juiste plek:
   - **nu** (rood): een foutmelding E51/4410 van de dispenser, een machine in slechte staat;
-  - **binnenkort** (oranje): rode punten van de dispenser (bv. piston voorbij het vervangpunt), een machine in matige staat, een werkbon in concept, minstens 2 storingen (storing, software, klantmelding, onderdeel) in 90 dagen, onderhoud dat langer dan een jaar geleden is;
+  - **binnenkort** (oranje): rode punten van de dispenser (bv. piston voorbij het vervangpunt), een machine in matige staat, een werkbon in concept, minstens 2 storingen (storing, software, klantmelding, onderdeel) in de laatste 14 dagen (oudere storingen telt het overzicht niet mee), onderhoud dat langer dan een jaar geleden is;
   - **plannen** (blauw): onderhoud van dit jaar nog te doen;
   - **ter info** (grijs): de dispenser stuurde al meer dan 14 dagen geen back-up, of geen bezoek in meer dan een jaar.
 - **Opbouw van het overzicht:**
