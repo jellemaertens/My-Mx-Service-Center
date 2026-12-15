@@ -46,7 +46,7 @@ const Opvolging = (() => {
           const f = Driver.ongelezen(d);
           if (f.length) voeg('dispenser', 1, `⚠ ${[...new Set(f.map(g => g.code))].join('/')} · ${f.reduce((n, g) => n + g.n, 0)}× in ${Driver.foutDagen()} d`, `${naar}/insights`, f.map(g => `${g.code} ${g.tekst}`).join('\n'), '', `⚠ fout ${[...new Set(f.map(g => g.code))].join('/')}`);
           const rood = (d.punten || []).filter(p => p.lvl === 'crit' && !/piston/i.test(p.tekst));
-          if (rood.length) voeg('dispenser', 2, `⚙ ${rood.length === 1 ? Driver.nl(rood[0].tekst) : rood.length + ' rode punten'}`, `${naar}/insights`, rood.map(p => Driver.nl(p.tekst)).join('\n'), '', `⚙ ${rood.length} rood punt${rood.length > 1 ? 'en' : ''}`);
+          if (rood.length) voeg('dispenser', 2, `⚙ ${rood.length === 1 ? Driver.nl(rood[0].tekst) : rood.length + ' rode punten'}`, `${naar}/insights`, rood.map(p => Driver.nl(p.tekst)).join('\n'), '', `⚙ ${Driver.nl(rood[0].tekst)}${rood.length > 1 ? ` +${rood.length - 1}` : ''}`);
           // (1) The next piston to replace, when it reaches its replacement point within PISTON_DAGEN days (or is past it)
           const pst = d.cijfers?.piston;
           if (pst && (pst.status === 'over' || (pst.dagen != null && pst.dagen <= PISTON_DAGEN))) {
