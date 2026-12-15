@@ -201,9 +201,10 @@ const Klantinfo = (() => {
     const links = ['Contact', 'MY-MX', 'Vervangingen'].filter(g => volgorde.includes(g));
     const rechts = ['Onderhouden', 'Contract', ...volgorde].filter((g, i, a) => volgorde.includes(g) && !links.includes(g) && a.indexOf(g) === i);
     return `<div class="row ki-balk">
-        ${bewerk ? '<span class="muted small">Pas de velden aan en klik op Bewaren: enkel de gewijzigde cellen worden in het Excel-bestand geschreven.</span><span class="spacer"></span><button type="button" class="btn" data-ki-annuleer>Annuleren</button><button type="button" class="btn primary" data-ki-bewaar>Bewaren in Excel</button>'
-          : `${ohKol ? `<button type="button" class="btn" data-ki-oh="${ohKol.letter}">✓ Onderhoud ${jaar} vandaag${ohNu ? ' (staat al op ' + esc(ohNu) + ')' : ''}</button>` : ''}<span class="spacer"></span><button type="button" class="btn primary" data-ki-bewerk>Bewerken</button>`}
+        ${bewerk ? `${ohKol ? `<button type="button" class="btn" data-ki-oh="${ohKol.letter}">✓ Onderhoud ${jaar} vandaag${ohNu ? ' (staat al op ' + esc(ohNu) + ')' : ''}</button>` : ''}${!gelijk(r.site, k.naam) ? `<button type="button" class="btn" data-ki-naam title="De naam in BOSS is &quot;${esc(k.naam)}&quot;, in Excel (kolom Site) &quot;${esc(r.site)}&quot;">Naam uit Excel overnemen: ${esc(r.site)}</button>` : ''}<span class="spacer"></span><button type="button" class="btn" data-ki-annuleer>Annuleren</button><button type="button" class="btn primary" data-ki-bewaar>Bewaren in Excel</button>`
+          : '<span class="spacer"></span><button type="button" class="btn primary" data-ki-bewerk>Bewerken</button>'}
       </div>
+      ${bewerk ? '<p class="muted small ki-uitleg">Pas de velden aan en klik op Bewaren: enkel de gewijzigde cellen worden in het Excel-bestand geschreven.</p>' : ''}
       <div class="ki-top"><div class="ki-groepen ki-kolom">${links.map(groep).join('')}</div><div class="ki-groepen ki-kolom">${kaart}${rechts.map(groep).join('')}</div></div>
       ${bron}
       ${(await DB.get('sync', 'klantinfo-vorige').catch(() => null)) ? '<p class="small muted"><button type="button" class="link" data-ki-herstel>Laatste wijziging ongedaan maken</button> (zet de versie van vóór de laatste keer bewaren terug)</p>' : ''}`;
@@ -499,15 +500,39 @@ const Klantinfo = (() => {
         .filter(w => w.waarde !== w.oud.trim());
       opslaan(wijz, e.currentTarget);
     });
+    // The customer's name in BOSS becomes the Site of its Excel row (the link stays: it goes by the site name). Saved as a
+    // normal change, so the Werkbonnen-app and the colleagues get the new name too.
+    root.querySelector('[data-ki-naam]')?.addEventListener('click', async e => {
+      const knop = e.currentTarget;
+      const c = await lees(), r = zoekRij(c, k);
+      if (!r || !confirm(`De naam in BOSS wordt "${r.site}" (nu "${k.naam}"), zoals in ${c.naam}. Doorvoeren?`)) return;
+      knop.disabled = true;
+      k.klantinfoSite = r.site;
+      k.naam = r.site;
+      await Store.put('klanten', k);
+      await loadCache();
+      toast(`Naam aangepast: ${r.site}`);
+      // (no new drawing: the fields being edited keep what was typed)
+      knop.remove();
+      for (const h of document.querySelectorAll('.klant-kop h1, main h1')) if (h.textContent.trim() && !h.closest('.modal')) { h.textContent = r.site; break; }
+    });
     for (const b of root.querySelectorAll('[data-ki-geheim]')) b.addEventListener('click', () => {
       const toon = b.textContent.startsWith('•');
       b.textContent = toon ? b.dataset.kiGeheim : '••••••••';
       b.title = toon ? 'Klik om te verbergen' : 'Klik om te tonen';
     });
+    // (only while editing) fills in today in "OH <this year>"; it is written to Excel with "Bewaren in Excel"
     root.querySelector('[data-ki-oh]')?.addEventListener('click', e => {
-      const letter = e.currentTarget.dataset.kiOh, r = zoekRij(cache, k), oud = String(cel(cache, letter, r.rij)?.waarde ?? '');
+      const letter = e.currentTarget.dataset.kiOh, inp = root.querySelector(`[data-ki-veld="${letter}"]`);
       const d = new Date(), vandaag = `${d.getDate()}-${d.getMonth() + 1}-${d.getFullYear()}`;
-      if (oud && !confirm(`Voor ${new Date().getFullYear()} staat al "${oud}". Vervangen door ${vandaag}?`)) return;
+      if (inp) {
+        if (inp.value.trim() && !confirm(`Voor ${d.getFullYear()} staat al "${inp.value.trim()}". Vervangen door ${vandaag}?`)) return;
+        inp.value = vandaag; inp.focus();
+        toast('Datum ingevuld. Klik op Bewaren in Excel.');
+        return;
+      }
+      const r = zoekRij(cache, k), oud = String(cel(cache, letter, r.rij)?.waarde ?? '');
+      if (oud && !confirm(`Voor ${d.getFullYear()} staat al "${oud}". Vervangen door ${vandaag}?`)) return;
       opslaan([{ letter, waarde: vandaag, oud }], e.currentTarget);
     });
     root.querySelector('[data-ki-herstel]')?.addEventListener('click', async () => {
