@@ -32,15 +32,8 @@ const Import = (() => {
   // All customer records of the same shop (same customer number), to look for the same machine
   const groepVan = k => k.nummer ? App.klanten.filter(x => sleutel(x.nummer) === sleutel(k.nummer)).map(x => x.id) : [k.id];
 
-  // Fixed ids for records made from the old apps' data: every device reads the same shared folders, so two devices that
-  // read the same new registration make the same record (same id) and the sync keeps one, instead of two copies.
-  function vasteHash(s) {
-    let a = 0x811c9dc5, b = 0x01000193;
-    for (const c of String(s)) { const x = c.codePointAt(0); a = Math.imul(a ^ x, 16777619) >>> 0; b = Math.imul(b ^ x, 2246822519) >>> 0; }
-    return a.toString(36) + b.toString(36);
-  }
-  const vasteId = (soort, sleutelTekst) => `${soort}-${vasteHash(sleutelTekst)}`;
-
+  // Records made from the old apps' data get fixed ids (vasteId in util.js): every device reads the same shared folders,
+  // so two devices that read the same new registration make the same record and the sync keeps one.
   async function nieuweKlant(k, id = uid()) {
     const al = App.klanten.find(x => x.id === id);
     if (al) return al; // made by another device already (same fixed id)

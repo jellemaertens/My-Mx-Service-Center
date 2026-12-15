@@ -66,7 +66,10 @@ const Driver = (() => {
       return { ...d, vervangingen: voegSamen(oud?.vervangingen, d.vervangingen) || oud?.vervangingen || d.vervangingen || [], ...(oud?.gelezenTot ? { gelezenTot: oud.gelezenTot } : {}), id: d.map, periode, ontvangen: nu };
     }).filter(r => inhoud(r) !== inhoud(perMap.get(r.id)));
     let gekoppeld = 0, bewaard = 0;
-    await Store.stilletjes(async () => {
+    // A device without the shared machines folder keeps its scan with the oldest time stamp: once it is linked, the
+    // shared health (with "read" marks of colleagues) wins, and the next scan adds what is new
+    if (!MapSync.state.handles.machines) { if (nieuw.length) await DB.bulkPut('driverdata', nieuw.map(r => ({ ...r, _t: 1 }))); }
+    else await Store.stilletjes(async () => {
       if (nieuw.length) await Store.bulkPut('driverdata', nieuw);
     });
     await laad();

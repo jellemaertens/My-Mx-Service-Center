@@ -244,7 +244,17 @@ function pickKlant(onPick) {
   });
 }
 
+// A new customer or machine only on a device that works with the shared data: one that never linked the shared folders
+// does not have the existing customers, so a new one there is often a second copy of an existing customer.
+function magNieuwAanmaken(wat) {
+  const s = MapSync.state;
+  if (MapSync.ondersteund && Object.keys(SYNC_MAPPEN).every(m => s.handles[m])) return true;
+  alert(`Een nieuwe ${wat} aanmaken kan pas als dit toestel met de gedeelde gegevens werkt.\n\n${MapSync.nietKlaar()}\n\nZo werkt iedereen op dezelfde klanten en machines, zonder dubbels.`);
+  return false;
+}
+
 function openKlantModal(klant, onSaved) {
+  if (!klant && !magNieuwAanmaken('klant')) return;
   const k = klant ? clone(klant) : { id: uid(), nummer: '', naam: '', groep: '', adres: '', postcode: '', gemeente: '', land: 'BE', contact: '', email: '', telefoon: '', btw: '', openingsuren: '', sluitingsdag: '' };
   const f = (name, label, type = 'text', cls = '') => `<label class="field ${cls}"><span>${label}</span><input type="${type}" name="${name}" value="${esc(k[name])}"></label>`;
   const m = openModal({
@@ -279,6 +289,7 @@ const segHTML = (name, cur, extra = '') => `<div class="seg-opts">${STATEN.map((
 
 // Register or edit a machine: kind, brand, type, serial, year, cycles, condition and remark
 function openMachineModal(klantId, machine, onSaved) {
+  if (!machine && !magNieuwAanmaken('machine')) return;
   const mc = machine ? clone(machine) : { id: uid(), klantId, soort: '', merk: '', type: '', serienummer: '', bouwjaar: null, cycli: null, opmerking: '', aangemaakt: new Date().toISOString() };
   const k = klantById(klantId);
   const m = openModal({
@@ -700,7 +711,8 @@ function openAanmelden(onDone) {
     naam = naam.trim();
     if (!naam) return;
     if (!App.monteurs.some(mt => norm(mt.naam) === norm(naam))) {
-      await Store.put('monteurs', { id: uid(), naam, prefix: initialen(naam), actief: true });
+      // Fixed id from the name: signing in on a device that has not read the shared folders yet gives no second record
+      await Store.put('monteurs', { id: vasteId('mt', norm(naam)), naam, prefix: initialen(naam), actief: true });
       await loadCache();
     }
     App.settings.mijnNaam = naam;
@@ -735,6 +747,16 @@ async function boot() {
 // Customers made twice (from the Excel file before the shared customers were in): merge them into the existing customer
 async function dubbelsOpruimen() {
   const n = await Klantinfo.voegDubbelsSamen().catch(e => { console.warn('Dubbele klanten', e); return 0; });
+  // Technicians with the same name (e.g. signed in on two devices before they shared data): werkbonnen refer to the
+  // name, so the extra records can go; the oldest one stays
+  const mts = await DB.getAll('monteurs');
+  const perNaam = new Map();
+  for (const mt of mts.sort((a, b) => (a._t || 0) - (b._t || 0))) (perNaam.get(norm(mt.naam)) || perNaam.set(norm(mt.naam), []).get(norm(mt.naam))).push(mt);
+  const weg = [...perNaam.values()].flatMap(l => l.slice(1));
+  if (weg.length) {
+    await Store.stilletjes(async () => { for (const mt of weg) await Store.del('monteurs', mt.id); });
+    await loadCache();
+  }
   if (!n) return;
   toast(`${n} dubbele ${n === 1 ? 'klant' : 'klanten'} samengevoegd`);
   if (!App.wb && !$('#modal-root').children.length) await route();

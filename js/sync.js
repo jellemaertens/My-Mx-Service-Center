@@ -211,9 +211,13 @@ const MapSync = (() => {
       for (const map of mappen) if (await stap(map, syncMap)) veranderd = true;
       if (veranderd) await loadCache(); // the old-app readers match against the lists in memory
       let oudGewijzigd = false;
+      // The old apps only once this device has ALL shared data (both folders, read without errors in this round).
+      // Their readers make customers and machines; on a device that has only one folder (e.g. the werkbonnen folder of
+      // a new colleague) those would be new copies that overwrite the shared records, history included.
+      const allesBinnen = Object.keys(SYNC_MAPPEN).every(m => mappen.includes(m)) && !mislukt.size;
       // Write back what was changed here first, then read what the old apps changed
-      for (const map of mappen) if (await stap(map, schrijfOudeApp)) { veranderd = true; oudGewijzigd = true; }
-      for (const map of mappen) if (await stap(map, leesOudeApp)) { veranderd = true; oudGewijzigd = true; }
+      if (allesBinnen) for (const map of mappen) if (await stap(map, schrijfOudeApp)) { veranderd = true; oudGewijzigd = true; }
+      if (allesBinnen) for (const map of mappen) if (await stap(map, leesOudeApp)) { veranderd = true; oudGewijzigd = true; }
       if (oudGewijzigd) for (const map of mappen) await stap(map, syncMap);
       for (const map of mappen) if (!mislukt.has(map)) delete st.fout[map];
       st.laatst = Date.now();

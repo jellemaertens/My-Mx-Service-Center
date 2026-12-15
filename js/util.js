@@ -4,6 +4,14 @@ const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const norm = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+// A fixed id from a key (e.g. the id in the old app, or a name): two devices that make the same record give it the
+// same id, so the shared folder keeps one record instead of two copies
+function vasteHash(s) {
+  let a = 0x811c9dc5, b = 0x01000193;
+  for (const c of String(s)) { const x = c.codePointAt(0); a = Math.imul(a ^ x, 16777619) >>> 0; b = Math.imul(b ^ x, 2246822519) >>> 0; }
+  return a.toString(36) + b.toString(36);
+}
+const vasteId = (soort, sleutelTekst) => `${soort}-${vasteHash(sleutelTekst)}`;
 const round2 = n => Math.round((n + Number.EPSILON) * 100) / 100;
 const sum = (arr, f) => arr.reduce((t, x) => t + f(x), 0);
 const clone = o => JSON.parse(JSON.stringify(o));
