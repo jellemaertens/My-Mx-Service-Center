@@ -11,7 +11,6 @@ const Opvolging = (() => {
   const vanIso = s => s ? new Date(String(s).slice(0, 10) + 'T12:00') : null;
   const fD = d => d ? `${d.getDate()}-${d.getMonth() + 1}-${d.getFullYear()}` : '';
   const maandenSinds = d => Math.round(dagenSinds(d) / 30.4);
-  const kort = s => s.replace(/^(Staat|Algemene)\s+/i, '').toLowerCase();
 
   const heeft = soort => r => r.acties.some(a => a.soort === soort || a.ook === soort);
   const TABS = [
@@ -22,14 +21,11 @@ const Opvolging = (() => {
     ['piston', 'Piston binnenkort', heeft('piston')],
     ['backup', 'Geen back-up', heeft('backup')],
     ['dispenser', 'Dispenser-fouten', heeft('dispenser')],
-    ['machine', 'Machines', heeft('machine')],
     ['storing', 'Terugkerende storingen', heeft('storing')],
     ['werkbon', 'Open werkbonnen', heeft('werkbon')],
   ];
   const PISTON_DAGEN = 60; // a piston that reaches its replacement point within this many days
   const BLIJFT_DAGEN = 14; // an open point older than this "stays behind"
-  // Shaker/mixer conditions that are not followed up on the overview
-  const NIET_OPVOLGEN = /klemplaat/i;
 
   /* ---------- Per klant: de open acties ---------- */
   // prio 1 = nu (rood), 2 = binnenkort (oranje), 3 = plannen (blauw), 4 = ter info (grijs)
@@ -64,11 +60,8 @@ const Opvolging = (() => {
             `${machineTitel(m)}: de dispenser stuurde sinds ${fD(new Date(d.backup))} geen back-up meer naar de Driverdatabase-share. Staat de pc aan, werkt de geplande taak nog, is de share bereikbaar?`,
             '', `📡 ${Math.floor(oud)} d geen back-up`);
         }
-        const opvolgen = veldenVan(m).filter(([, l]) => !NIET_OPVOLGEN.test(l));
-        const slecht = opvolgen.filter(([kk]) => m[kk] === 'slecht'), matig = opvolgen.filter(([kk]) => m[kk] === 'matig');
-        const mk = m.type || machineTitel(m);
-        if (slecht.length) voeg('machine', 1, `${machineTitel(m)}: ${slecht.map(([, l]) => kort(l)).join(', ')} slecht`, naar, '', '', `${mk}: slecht`);
-        else if (matig.length) voeg('machine', 2, `${machineTitel(m)}: ${matig.map(([, l]) => kort(l)).join(', ')} matig`, naar, '', '', `${mk}: matig`);
+        // (the condition of shakers and mixers from the Shakerregistratie is not followed up on the overview: it stays
+        // visible with the machine itself)
       }
       // Open to-do's of incidents (one with a werkbon in progress is followed up through that werkbon)
       const binnenWeek = new Date(Date.now() + 7 * DAG).toISOString().slice(0, 10);
@@ -336,7 +329,7 @@ const Opvolging = (() => {
     // The map shows the customers of the chosen filter; with "Alles met een actie" every customer (green: nothing to do)
     kaartRijen = (ui.tab === 'acties' ? alleRijen : rs).filter(r => adresVan(r.k));
     const titel = TABS.find(t => t[0] === ui.tab)?.[1] || '';
-    const overige = TABS.filter(([v]) => ['acties', 'machine', 'storing', 'werkbon', 'onderhoud'].includes(v));
+    const overige = TABS.filter(([v]) => ['acties', 'storing', 'werkbon', 'onderhoud'].includes(v));
     return `<div class="ov2">
       <section class="card ov-kaart-kaart">
         <h2>Kaart <span class="step" data-ov-geo>${kaartStatus()}</span></h2>

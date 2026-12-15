@@ -67,8 +67,8 @@ Bovenaan staat één menu: **Overzicht** · **Klanten** · **Werkbonnen** · **M
   - *Onderhoud te doen* (oudste vorige onderhoud eerst). Daarboven staan de klanten **per regio** (Belgische provincie uit de postcode, Nederland, of het land), met per regio een knop **Route ↗**: een route in Google Maps langs de winkels (maximaal 10 per route, anders Route 1, 2 …);
   - **Piston binnenkort:** dispensers waarvan de volgende piston binnen 60 dagen aan vervanging toe is, of al voorbij het vervangpunt (rood bij 14 dagen of minder);
   - **Geen back-up:** dispensers die al meer dan 14 dagen geen back-up naar de Driverdatabase-share stuurden (rood na 60 dagen);
-  - *Dispenser-fouten* (foutmeldingen en rode punten), *Machines*, *Terugkerende storingen*, *Open werkbonnen*.
-- Meldingen over de **klemplaat** van shakers worden op het overzicht niet getoond (lijst `NIET_OPVOLGEN` in `js/opvolging.js`). Bij de machine zelf blijven ze zichtbaar.
+  - *Dispenser-fouten* (foutmeldingen en rode punten), *Terugkerende storingen*, *Open werkbonnen*.
+- De **staat van shakers en mengers** (uit de Shakerregistratie, bv. klemplaat of algemene staat matig/slecht) telt op het overzicht niet mee: niet in de lijst, niet voor de kleur van de pinnen op de kaart, en er is geen filter *Machines* meer. Bij de machine zelf en in de klantenlijst blijft de staat zichtbaar.
 - Gestopte klanten (Status in Excel) krijgen geen onderhouds- of bezoekactie.
 - Op een telefoon staan het onderhoud en de eerste 5 rijen van de werklijst boven de klantenlijst (*Alle … tonen* voor de rest).
 
