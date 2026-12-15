@@ -352,7 +352,7 @@ const Opvolging = (() => {
 
   function html(ctx, ki) {
     const rs = rijen(ctx, ki);
-    return `${tegels(rs, ki)}${lijst(rs, ki)}${onderhoudKaart(ki)}`;
+    return `${onderhoudKaart(ki)}${tegels(rs, ki)}${lijst(rs, ki)}`;
   }
 
   function bind(root, herteken) {
