@@ -18,6 +18,58 @@ $html = [IO.File]::ReadAllText($bron.FullName, $utf8)
 # BOSS -> tool {bossService:1, type: 'open'|'home'|'winkels'}.
 $brug = @'
 
+/* ---------- BOSS Service: contacts in "Pump < 10%" (added by build-insights.ps1) ----------
+   Each contact shows the colorant(s) of the pump alerts it was about: those logged after the previous contact up to
+   the moment of the tick (on the dispenser's clock). The "earlier" line only shows contacts of the last 7 days; all of
+   them stay in the tooltip. Nothing is stored: it is worked out from the contacts and the alerts the tool already has. */
+(() => {
+  const HISTORIEK_DAGEN = 7;
+  function contacten(name) {
+    const e = contacts.map[name], local = +store.get('ha.contact.' + name) || 0;
+    const l = e ? [...(e.history || []), { t: e.t, by: e.by }] : local ? [{ t: local, by: '' }] : [];
+    return l.filter(c => c.t).sort((a, b) => a.t - b.t);
+  }
+  // The colorants (with channel) of the alerts between the previous contact and contact i; the first one looks 14 days back
+  function kleuren(name, lijst, i) {
+    const r = alerts.res.get(name);
+    if (!r) return '';
+    const tot = toWall(lijst[i].t), van = i ? toWall(lijst[i - 1].t) : tot - 14 * DAY;
+    const per = new Map();
+    for (const [t, c] of r.events) if (t > van && t <= tot) per.set(c, (per.get(c) || 0) + 1);
+    return [...per].sort((a, b) => b[1] - a[1] || a[0] - b[0]).map(([c, n]) => `${c} ${r.colorants[c] || ''}`.trim() + (n > 1 ? ' ×' + n : '')).join(', ');
+  }
+  const regel = (c, k) => `${esc(fLocal(c.t).slice(0, -6))}${c.by ? ' · ' + esc(c.by) : ''}${k ? ` <b class="boss-kleur">(${esc(k)})</b>` : ''}`;
+  const renderAlertsOrigineel = renderAlerts;
+  renderAlerts = function () {
+    renderAlertsOrigineel.apply(this, arguments);
+    document.querySelectorAll('#al-body [data-al-contact]').forEach(inp => {
+      const name = inp.dataset.alContact, td = inp.closest('td'), lijst = contacten(name);
+      if (!td || !lijst.length) return;
+      const ks = lijst.map((c, i) => kleuren(name, lijst, i)), laatste = lijst.length - 1;
+      // the latest contact: next to "Contacted <date · who>" (or in "last contacted … before the newest error")
+      const plek = td.querySelector('.al-contact.on .muted') || td.querySelector('.al-prev');
+      if (plek && ks[laatste]) {
+        const br = plek.classList.contains('al-prev') && plek.querySelector('br');
+        (br || plek).insertAdjacentHTML(br ? 'beforebegin' : 'beforeend', ` <b class="boss-kleur">(${esc(ks[laatste])})</b>`);
+      }
+      // earlier contacts: only those of the last 7 days, newest first; all of them in the tooltip
+      const grens = Date.now() - HISTORIEK_DAGEN * DAY;
+      const vroeger = lijst.map((c, i) => ({ c, k: ks[i] })).slice(0, -1).reverse();
+      const recent = vroeger.filter(x => x.c.t >= grens);
+      const hist = td.querySelector('.al-hist');
+      const titel = [...lijst.map((c, i) => ({ c, k: ks[i] }))].reverse().map(x => `${fLocal(x.c.t)}${x.c.by ? ' · ' + x.c.by : ''}${x.k ? ' (' + x.k + ')' : ''}`).join('\n');
+      if (!recent.length) { if (hist) hist.remove(); return; }
+      const html = `earlier: ${recent.map(x => regel(x.c, x.k)).join(', ')}`;
+      if (hist) { hist.innerHTML = html; hist.title = titel; }
+      else td.insertAdjacentHTML('beforeend', `<div class="al-hist" title="${esc(titel)}">${html}</div>`);
+    });
+  };
+  const stijl = document.createElement('style');
+  stijl.textContent = '.boss-kleur { font-weight: 600; color: var(--ink-2, inherit); }';
+  document.head.appendChild(stijl);
+  renderAlerts();
+})();
+
 /* ---------- BOSS Service: brug (toegevoegd door build-insights.ps1, niet in de originele tool) ---------- */
 (() => {
   const ouder = window.parent !== window ? window.parent : null;
