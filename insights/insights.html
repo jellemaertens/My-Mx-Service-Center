@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Kopie van 'HA Dispenser Insights 7.0.html' (HA Dispenser Insights) voor BOSS Service, gemaakt door build-insights.ps1 op 2026-12-16 14:56. Niet met de hand aanpassen: pas het origineel aan en voer het script opnieuw uit. -->
+<!-- Kopie van 'HA Dispenser Insights 7.0.html' (HA Dispenser Insights) voor BOSS Service, gemaakt door build-insights.ps1 op 2026-12-10 15:03. Niet met de hand aanpassen: pas het origineel aan en voer het script opnieuw uit. -->
 
 <meta charset="utf-8"><script>try { if (!window.BOSS_EMBED) { const p = new URLSearchParams(location.search); if (p.get("map")) window.BOSS_EMBED = { map: p.get("map"), modus: p.get("modus") || "winkel", tab: p.get("tab") || "" }; } } catch (e) {}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -2947,118 +2947,6 @@ S.heat = store.get('ha.heat') || 'rel';
 S.preset = store.get('ha.preset') || 'all';
 if (!['all', '365', '90', '30', '7'].includes(S.preset)) S.preset = 'all';
 // Nothing is shown until a DeviceDriverDatabase.mdf is opened.
-
-/* ---------- BOSS Service: what a "Contacted" tick was about (added by build-insights.ps1) ----------
-   (1) Every contact shows the pump alerts it covered: those between the previous contact and this one.
-   (2) A new tick also stores those alerts in the shared contacts file ("over": [[time, channel, colorant], â€¦]),
-       so they stay right when the backups are read again over another period. Older ticks use (1).
-   (3) Ticking opens a short note in the row (quick choices + free text), stored with the tick ("notitie").
-   The file keeps its format: { folder: { t, by, history: [{ t, by, â€¦ }] } } with the extra fields next to t and by.
-   (Through the Windows helper the extra fields are not stored; then (1) shows the alerts.) */
-(() => {
-  const KEUZES = ['Called', 'Mail sent', 'Visit planned', 'Shop orders paste'];
-  let extra = null, open = null;
-  // Every contact of a shop, oldest first, with its own fields (alerts, note)
-  function contacten(name) {
-    const e = contacts.map[name], local = +store.get('ha.contact.' + name) || 0;
-    const l = e ? [...(e.history || []), { ...e, history: undefined }] : local ? [{ t: local, by: '' }] : [];
-    return l.filter(c => c.t).sort((a, b) => a.t - b.t);
-  }
-  // Pump alerts after one moment up to another (on the dispenser's clock)
-  function foutenTussen(name, van, tot) {
-    const r = alerts.res.get(name);
-    if (!r) return [];
-    return r.events.filter(e => e[0] > van && e[0] <= tot).map(([t, c]) => [t, c, r.colorants[c] || '']);
-  }
-  // What contact i was about: stored with the tick, else the alerts since the previous contact (or the 14 days before)
-  function over(name, lijst, i) {
-    const c = lijst[i];
-    if (Array.isArray(c.over)) return c.over;
-    const tot = toWall(c.t), van = i ? toWall(lijst[i - 1].t) : tot - 14 * DAY;
-    return foutenTussen(name, van, tot);
-  }
-  function foutTekst(fouten) {
-    if (!fouten.length) return 'no new pump alert';
-    const m = new Map();
-    for (const [t, c, col] of fouten) { const k = `${c} ${col}`.trim(), g = m.get(k) || { k, n: 0, t: 0 }; g.n++; g.t = Math.max(g.t, t); m.set(k, g); }
-    return [...m.values()].sort((a, b) => b.t - a.t).map(g => g.k + (g.n > 1 ? ' Ã—' + g.n : '')).join(', ') + ` (${fDateTime(Math.max(...fouten.map(f => f[0])))})`;
-  }
-  // A tick keeps the extra fields of the contact it replaces in the history; an untick brings the previous one back whole
-  applyContact = function (map, name, t, by) {
-    const e = map[name], history = [...(e?.history || [])];
-    if (t) { if (e) { const { history: _h, ...vorige } = e; history.push(vorige); } map[name] = { t, by, history, ...(extra || {}) }; return; }
-    const prev = history.pop();
-    if (prev) map[name] = { ...prev, history }; else delete map[name];
-  };
-  // Ticking first opens the note in the row; "Save contact" (a click, so the browser may ask to save) stores it
-  const setContactOrigineel = setContact;
-  setContact = function (name, on) {
-    if (!on) return setContactOrigineel(name, on);
-    open = name; renderAlerts();
-  };
-  function teDoen(name) {
-    const lijst = contacten(name), vorige = lijst[lijst.length - 1], nu = toWall(Date.now());
-    return foutenTussen(name, vorige ? toWall(vorige.t) : nu - 14 * DAY, nu).slice(-50);
-  }
-  function bewaar(name, notitie) {
-    extra = { over: teDoen(name), ...(notitie ? { notitie } : {}) };
-    open = null;
-    return Promise.resolve(setContactOrigineel(name, true)).finally(() => { extra = null; });
-  }
-  // Redraws (e.g. a colleague's tick coming in) wait while the note is being typed
-  const renderAlertsOrigineel = renderAlerts;
-  renderAlerts = function () {
-    if (open && document.activeElement && document.activeElement.closest && document.activeElement.closest('.boss-notitie')) return;
-    renderAlertsOrigineel.apply(this, arguments);
-    verrijk();
-  };
-  function verrijk() {
-    document.querySelectorAll('#al-body [data-al-contact]').forEach(inp => {
-      const name = inp.dataset.alContact, td = inp.closest('td');
-      if (!td) return;
-      const lijst = contacten(name);
-      td.querySelectorAll('.al-hist').forEach(x => x.remove());
-      if (lijst.length) {
-        const regels = lijst.map((c, i) => ({ c, f: over(name, lijst, i) })).reverse();
-        const div = document.createElement('div');
-        div.className = 'boss-contacten';
-        div.title = regels.map(({ c, f }) => `${fLocal(c.t)}${c.by ? ' Â· ' + c.by : ''}: ${foutTekst(f)}${c.notitie ? ' Â· ' + c.notitie : ''}`).join('\n');
-        div.innerHTML = regels.slice(0, 3).map(({ c, f }, i) => `<div class="${i ? 'vroeger' : ''}"><span class="mono">${esc(fLocal(c.t).slice(0, -6))}</span>${c.by ? ' Â· ' + esc(c.by) : ''}: <span class="over">${esc(foutTekst(f))}</span>${c.notitie ? `<div class="notitie">â€œ${esc(c.notitie)}â€</div>` : ''}</div>`).join('')
-          + (regels.length > 3 ? `<div class="vroeger">+${regels.length - 3} earlier (hover)</div>` : '');
-        td.appendChild(div);
-      }
-      if (open !== name) return;
-      inp.checked = true;
-      const f = document.createElement('div');
-      f.className = 'boss-notitie';
-      f.innerHTML = `<div class="muted">About: ${esc(foutTekst(teDoen(name)))}</div>
-        <div class="keuzes">${KEUZES.map(k => `<button type="button" class="chip" data-k="${esc(k)}">${esc(k)}</button>`).join('')}</div>
-        <input type="text" maxlength="200" placeholder="Note (optional), e.g. R2A empty, they order Monday">
-        <div class="acts"><button type="button" class="btn primary" data-ok>Save contact</button><button type="button" class="btn" data-x>Cancel</button></div>`;
-      td.appendChild(f);
-      const tekst = f.querySelector('input');
-      f.querySelectorAll('[data-k]').forEach(b => b.addEventListener('click', () => { const v = tekst.value.trim(); tekst.value = v ? `${v} Â· ${b.dataset.k}` : b.dataset.k; tekst.focus(); }));
-      f.querySelector('[data-ok]').addEventListener('click', () => bewaar(name, tekst.value.trim()));
-      tekst.addEventListener('keydown', e => { if (e.key === 'Enter') bewaar(name, tekst.value.trim()); else if (e.key === 'Escape') { open = null; renderAlerts(); } });
-      f.querySelector('[data-x]').addEventListener('click', () => { open = null; renderAlerts(); });
-      setTimeout(() => tekst.focus(), 0);
-    });
-  }
-  const stijl = document.createElement('style');
-  stijl.textContent = `
-    .boss-contacten { font-size: 11.5px; color: var(--ink-2, inherit); margin: 4px 0 0 23px; max-width: 300px; white-space: normal; line-height: 1.35; }
-    .boss-contacten > div + div { margin-top: 3px; }
-    .boss-contacten .vroeger { color: var(--muted); }
-    .boss-contacten .over { font-weight: 600; }
-    .boss-contacten .notitie { font-style: italic; color: var(--muted); }
-    .boss-notitie { margin: 6px 0 0 23px; display: grid; gap: 6px; max-width: 320px; white-space: normal; }
-    .boss-notitie .keuzes { display: flex; flex-wrap: wrap; gap: 4px; }
-    .boss-notitie .keuzes .chip { cursor: pointer; border: 1px solid var(--line); background: var(--surface); font: inherit; font-size: 11.5px; padding: 2px 8px; border-radius: 12px; }
-    .boss-notitie input { font: inherit; font-size: 12.5px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); }
-    .boss-notitie .acts { display: flex; gap: 6px; }`;
-  document.head.appendChild(stijl);
-  renderAlerts();
-})();
 
 /* ---------- BOSS Service: brug (toegevoegd door build-insights.ps1, niet in de originele tool) ---------- */
 (() => {

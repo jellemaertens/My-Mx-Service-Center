@@ -281,8 +281,6 @@ Je mag de bestaande mappen kiezen: **Werkbonnen Boss** als werkbonnenmap en **Sh
 
 De pagina **Dispensers** bevat de volledige tool **HA Dispenser Insights**: de analyse van de `DeviceDriverDatabase.mdf`-back-ups van de HA180/HA480-dispensers op de share `\\stbosspaintsmymxddbp.file.core.windows.net\devicedriverdatabase`. Alle tabbladen van de tool werken zoals voorheen: Pump < 10%, W1W travel, Colorant age, Wear prediction, Machine overview, Shops en de analyse per machine.
 
-**Contacted: waarover en wat afgesproken.** In *Pump < 10%* staat bij elk contact met een winkel voor welke meldingen het was, en wie belde. Bv. *16 Dec 2026 · Tanguy: 9 R2A (16 Dec 2026 01:08)* en daaronder *15 Dec 2026 · Jelle: 26 Z1W, 32 Z2W*, met de notitie eronder. Wie *Contacted* aanvinkt, krijgt in de rij eerst een kort veld met snelle keuzes (*Called*, *Mail sent*, *Visit planned*, *Shop orders paste*) en een notitie, en bewaart met **Save contact** (Enter) of annuleert (Esc). Bij een nieuw vinkje worden de meldingen sinds het vorige contact samen met de notitie in het gedeelde bestand *HA Dispenser Insights contacts.json* bewaard (velden `over` en `notitie`). Bij oudere vinkjes worden de meldingen afgeleid: alles tussen het vorige contact en dat contact. Dit zit in de brug van `build-insights.ps1`; het origineel van de tool blijft ongewijzigd.
-
 **Eerste keer:** klik in de tool op **Choose share folder**, plak het share-pad in de adresbalk van het mapvenster en kies **Select Folder**. Na een herstart van de browser vraagt de tool soms opnieuw toegang (één klik).
 
 **Wat BOSS Service ermee doet**
