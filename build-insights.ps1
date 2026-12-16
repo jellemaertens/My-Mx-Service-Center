@@ -36,9 +36,9 @@ $brug = @'
     const tot = toWall(lijst[i].t), van = i ? toWall(lijst[i - 1].t) : tot - 14 * DAY;
     const per = new Map();
     for (const [t, c] of r.events) if (t > van && t <= tot) per.set(c, (per.get(c) || 0) + 1);
-    return [...per].sort((a, b) => b[1] - a[1] || a[0] - b[0]).map(([c, n]) => `${c} ${r.colorants[c] || ''}`.trim() + (n > 1 ? ' ×' + n : '')).join(', ');
+    return [...per].sort((a, b) => b[1] - a[1] || a[0] - b[0]).map(([c, n]) => `${c} ${r.colorants[c] || ''}`.trim() + (n > 1 ? ' \u00d7' + n : '')).join(', ');
   }
-  const regel = (c, k) => `${esc(fLocal(c.t).slice(0, -6))}${c.by ? ' · ' + esc(c.by) : ''}${k ? ` <b class="boss-kleur">(${esc(k)})</b>` : ''}`;
+  const regel = (c, k) => `${esc(fLocal(c.t).slice(0, -6))}${c.by ? ' \u00b7 ' + esc(c.by) : ''}${k ? ` <b class="boss-kleur">(${esc(k)})</b>` : ''}`;
   const renderAlertsOrigineel = renderAlerts;
   renderAlerts = function () {
     renderAlertsOrigineel.apply(this, arguments);
@@ -46,7 +46,7 @@ $brug = @'
       const name = inp.dataset.alContact, td = inp.closest('td'), lijst = contacten(name);
       if (!td || !lijst.length) return;
       const ks = lijst.map((c, i) => kleuren(name, lijst, i)), laatste = lijst.length - 1;
-      // the latest contact: next to "Contacted <date · who>" (or in "last contacted … before the newest error")
+      // the latest contact: next to "Contacted <date \u00b7 who>" (or in "last contacted \u2026 before the newest error")
       const plek = td.querySelector('.al-contact.on .muted') || td.querySelector('.al-prev');
       if (plek && ks[laatste]) {
         const br = plek.classList.contains('al-prev') && plek.querySelector('br');
@@ -57,7 +57,7 @@ $brug = @'
       const vroeger = lijst.map((c, i) => ({ c, k: ks[i] })).slice(0, -1).reverse();
       const recent = vroeger.filter(x => x.c.t >= grens);
       const hist = td.querySelector('.al-hist');
-      const titel = [...lijst.map((c, i) => ({ c, k: ks[i] }))].reverse().map(x => `${fLocal(x.c.t)}${x.c.by ? ' · ' + x.c.by : ''}${x.k ? ' (' + x.k + ')' : ''}`).join('\n');
+      const titel = [...lijst.map((c, i) => ({ c, k: ks[i] }))].reverse().map(x => `${fLocal(x.c.t)}${x.c.by ? ' \u00b7 ' + x.c.by : ''}${x.k ? ' (' + x.k + ')' : ''}`).join('\n');
       if (!recent.length) { if (hist) hist.remove(); return; }
       const html = `earlier: ${recent.map(x => regel(x.c, x.k)).join(', ')}`;
       if (hist) { hist.innerHTML = html; hist.title = titel; }
@@ -93,7 +93,7 @@ $brug = @'
     .page, .brandbar-in { max-width: none !important; padding-inline: 14px !important; }
     :root.boss-winkel .page { padding-block: 8px 16px !important; }`;
   document.head.appendChild(stijl);
-  // Health per shop, as on "Machine overview · all shops", after every finished scan or change of settings
+  // Health per shop, as on "Machine overview \u00b7 all shops", after every finished scan or change of settings
   function publiceer() {
     if (!alerts.res.size || alerts.run) return;
     let rows, L;
@@ -159,7 +159,7 @@ $brug = @'
   async function openDirect(vraag) {
     const map = direct;
     stuur({ type: 'winkel', staat: 'laden', map });
-    paneel(`Opening <b>${esc(map)}</b>…`);
+    paneel(`Opening <b>${esc(map)}</b>\u2026`);
     try {
       share.dir = share.dir || await idbGet('shareDir');
       if (!share.dir) {
@@ -176,13 +176,13 @@ $brug = @'
         document.getElementById('boss-toegang').addEventListener('click', () => openDirect(true));
         return;
       }
-      busy(true, `Fetching ${map} from the file share…`);
+      busy(true, `Fetching ${map} from the file share\u2026`);
       const dir = await share.dir.getDirectoryHandle(map);
       let fh = null;
       for await (const h of dir.values()) if (h.kind === 'file' && /^devicedriverdatabase\.mdf$/i.test(h.name)) { fh = h; break; }
       if (!fh) throw new Error(`there is no DeviceDriverDatabase.mdf in ${map}`);
       const buf = await (await fh.getFile()).arrayBuffer();
-      busy(true, `Reading ${map}…`);
+      busy(true, `Reading ${map}\u2026`);
       await new Promise(r => setTimeout(r, 30));
       const raw = MDF.toRaw(buf, `${map}\\DeviceDriverDatabase.mdf`);
       raw.meta.shareName = map;
