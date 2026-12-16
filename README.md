@@ -279,7 +279,7 @@ Je mag de bestaande mappen kiezen: **Werkbonnen Boss** als werkbonnenmap en **Sh
 
 ## Dispensers: de Driverdatabase (HA Dispenser Insights)
 
-De pagina **Dispensers** bevat de volledige tool **HA Dispenser Insights**: de analyse van de `DeviceDriverDatabase.mdf`-back-ups van de HA180/HA480-dispensers op de share `\\stbosspaintsmymxddbp.file.core.windows.net\devicedriverdatabase`. Alle tabbladen van de tool werken zoals voorheen: Pump < 10%, W1W travel, Colorant age, Wear prediction, Machine overview, Shops en de analyse per machine.
+De pagina **Dispensers** bevat de volledige tool **HA Dispenser Insights**: de analyse van de `DeviceDriverDatabase.mdf`-back-ups van de HA180/HA480-dispensers op de share `\\stbosspaintsmymxddbp.file.core.windows.net\devicedriverdatabase`. Alle tabbladen van de tool werken zoals voorheen: Pump < 10%, W1W travel, Colorant age, Wear prediction, Machine overview, Shops en de analyse per machine. De tool wordt alleen geladen als je de pagina (of de tab bij een klant of machine) opent, of met *Scan again*. Komen er intussen wijzigingen binnen via de gedeelde mappen, dan worden die op de achtergrond bewaard, maar wordt de pagina niet opnieuw getekend: zo worden niet telkens alle back-ups opnieuw ingelezen.
 
 **Eerste keer:** klik in de tool op **Choose share folder**, plak het share-pad in de adresbalk van het mapvenster en kies **Select Folder**. Na een herstart van de browser vraagt de tool soms opnieuw toegang (één klik).
 

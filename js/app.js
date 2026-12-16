@@ -759,14 +759,19 @@ async function dubbelsOpruimen() {
   }
   if (!n) return;
   toast(`${n} dubbele ${n === 1 ? 'klant' : 'klanten'} samengevoegd`);
-  if (!App.wb && !$('#modal-root').children.length) await route();
+  if (!App.wb && !$('#modal-root').children.length && !insightsOpen()) await route();
 }
+
+// A page with Dispenser Insights in it (the Dispenser Insights page, or the tab of a customer or machine): drawing it
+// again would load the tool again and read every backup anew. It is only drawn when it is opened, or with the tool's
+// own "Scan again"; changes that come in meanwhile are kept and shown on the next page.
+const insightsOpen = () => !!document.querySelector('#view iframe.insights');
 
 // Changes from colleagues came in through the shared folders: show them, unless the user is busy
 MapSync.onChange = async () => {
   await dubbelsOpruimen();
   await loadCache();
-  const bezig = App.wb || $('#modal-root').children.length || document.activeElement?.matches('input, textarea, select');
+  const bezig = App.wb || $('#modal-root').children.length || document.activeElement?.matches('input, textarea, select') || insightsOpen();
   if (bezig) return;
   const y = window.scrollY;
   await route();
