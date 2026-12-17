@@ -479,6 +479,10 @@ const Extern = (() => {
   const regelsTabel = (k, bewerk = false) => {
     const rs = kostenRegels(k);
     if (!rs.length) return '';
+    // No price anywhere (e.g. only a service report in the mail): just what was used, without cost or parts list price
+    if (rs.every(r => !r.bronGebruikt) && totaal(k) == null) return `<table class="ext-regels"><thead><tr><th>Code</th><th>Omschrijving</th><th class="num">Aantal</th></tr></thead>
+      <tbody>${rs.map(r => `<tr><td>${esc(r.code)}</td><td>${esc(r.omschrijving)}</td><td class="num">${fmtNum(r.aantal)}</td></tr>`).join('')}</tbody></table>
+      <p class="small muted" style="margin-top:6px">De partner vermeldde geen prijzen voor dit bezoek.</p>`;
     const metLijst = rs.some(r => r.onderdeel);
     return `<table class="ext-regels"><thead><tr><th>Code</th><th>Omschrijving</th><th class="num">Aantal</th><th class="num">Kost</th>${metLijst ? '<th class="num" title="Prijs in de onderdelenlijst van BOSS Service, ter vergelijking">Onderdelenlijst</th>' : ''}${bewerk ? '<th></th>' : ''}</tr></thead>
     <tbody>${rs.map((r, n) => `<tr><td>${esc(r.code)}</td><td>${esc(r.omschrijving)}</td><td class="num">${fmtNum(r.aantal)}</td>
