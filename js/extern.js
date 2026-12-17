@@ -370,12 +370,16 @@ const Extern = (() => {
     if (c.length < 4) return null;
     return App.onderdelen.find(o => sl(o.artikelnr) === c) || App.onderdelen.find(o => sl(o.artikelnr).length >= 5 && c.includes(sl(o.artikelnr))) || null;
   }
-  // Per line: the amount used (from the cost list when it has one, else from the parts list) and the parts list price for reference
+  // Per line: the amount used and the parts list price for reference. A cost only comes from the partner's own cost list;
+  // a line without an amount there (e.g. the materials of a service report when the mail has no cost list) has no
+  // cost: the parts list price is only shown to compare. Only a line added here by hand from the parts list counts
+  // at the parts list price.
   function kostenRegels(x) {
     return (x.regels || []).map(l => {
       const o = onderdeelVan(l.code), lijst = o ? round2(parseNum(o.prijs) * (l.aantal || 1)) : null;
       const uitKosten = l.bron !== 'onderdelenlijst' && l.bedrag != null;
-      return { ...l, onderdeel: o, lijst, bedragGebruikt: uitKosten ? l.bedrag : lijst ?? 0, bronGebruikt: uitKosten ? 'kostenlijst' : lijst != null ? 'onderdelenlijst' : '' };
+      const handmatig = l.bron === 'onderdelenlijst' && lijst != null;
+      return { ...l, onderdeel: o, lijst, bedragGebruikt: uitKosten ? l.bedrag : handmatig ? lijst : 0, bronGebruikt: uitKosten ? 'kostenlijst' : handmatig ? 'onderdelenlijst' : '' };
     });
   }
   // Total: the "Total" of the partner's cost list when every line came from it, else the sum of the amounts used
@@ -481,8 +485,8 @@ const Extern = (() => {
       <td class="num">${r.bronGebruikt ? `${fmtEur(r.bedragGebruikt)}${r.bronGebruikt === 'onderdelenlijst' ? ' <span class="ext-bron" title="Niet in de kostenlijst van de partner: prijs uit de onderdelenlijst">*</span>' : ''}` : '–'}</td>
       ${metLijst ? `<td class="num muted">${r.lijst != null ? `<span title="${esc(r.onderdeel.artikelnr)} · ${esc(r.onderdeel.omschrijving)}">${fmtEur(r.lijst)}</span>` : ''}</td>` : ''}
       ${bewerk ? `<td>${r.bron === 'onderdelenlijst' ? `<button type="button" class="link danger" data-ext-regelweg="${n}" aria-label="Regel verwijderen">✕</button>` : ''}</td>` : ''}</tr>`).join('')}</tbody>
-    <tfoot><tr><td colspan="3">Totaal</td><td class="num">${fmtEur(totaal(k))}</td>${metLijst ? '<td></td>' : ''}${bewerk ? '<td></td>' : ''}</tr></tfoot></table>
-    <p class="small muted" style="margin-top:6px">Kost = het bedrag uit de kostenlijst van de partner; die gaat voor op de onderdelenlijst${rs.some(r => r.bronGebruikt === 'onderdelenlijst') ? '. * = niet in de kostenlijst, prijs uit de onderdelenlijst' : ''}.</p>`;
+    <tfoot><tr><td colspan="3">Totaal</td><td class="num">${totaal(k) != null ? fmtEur(totaal(k)) : '–'}</td>${metLijst ? '<td></td>' : ''}${bewerk ? '<td></td>' : ''}</tr></tfoot></table>
+    <p class="small muted" style="margin-top:6px">Kost = het bedrag uit de kostenlijst van de partner. Zonder bedrag in de kostenlijst (of zonder kostenlijst) is er geen kost${metLijst ? '; de prijs uit de onderdelenlijst staat er enkel ter vergelijking' : ''}${rs.some(r => r.bronGebruikt === 'onderdelenlijst') ? '. * = regel die je zelf toevoegde uit de onderdelenlijst' : ''}.</p>`;
   };
 
   function importVenster(p, opties) {
